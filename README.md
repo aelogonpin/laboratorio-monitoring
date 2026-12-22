@@ -1,7 +1,8 @@
 # laboratorio-monitoring · rama `monitorizacion-mtls`
 
-Solo la **monitorización y su ingesta mTLS**: el chart del central y lo que necesita un cliente para enviar.
-Sin Argo CD, sin infraestructura del laboratorio y sin aplicaciones de demo: eso está en `main`.
+Solo el **central**: la monitorización y su ingesta mTLS (genera y entrega los certificados de los clientes).
+El lado cliente está en la rama `cliente-mtls`; Argo CD, la infraestructura del laboratorio y las apps de demo, en
+`main`.
 
 ## Cómo funciona
 
@@ -24,19 +25,13 @@ Sin Argo CD, sin infraestructura del laboratorio y sin aplicaciones de demo: eso
 | `central/vault/` | Configuración de Vault (KV, políticas, AppRoles) y ClusterSecretStore `vault` del central |
 | `central/GUIA-CLIENTES-INGESTA.md` | Alta, renovación, cambio de CA, baja y alertas de un cliente |
 | `central/monitoring-stack/doc/ingesta-mtls.md` | Diseño de la ingesta mTLS |
-| `cliente/ingesta-mtls/` | Chart del cliente: ClusterSecretStore y ExternalSecrets |
-| `cliente/valores/` | Values de kube-prometheus-stack y logging-operator del cliente, enviando por mTLS |
-| `cliente/cliente-demo/`, `cliente/cliente-b/` | Values y Secrets de cada cliente del laboratorio |
 
 ## Requisitos (no están en esta rama)
 
-- **Central**: StorageClass, almacenamiento S3 (SeaweedFS), Kafka, PostgreSQL de Grafana, Envoy Gateway con el
-  Gateway `principal`, cert-manager, External Secrets y Vault.
-- **Cliente**: External Secrets y Reloader (y cert-manager para el webhook de kube-prometheus-stack).
+StorageClass, almacenamiento S3 (SeaweedFS), Kafka, PostgreSQL de Grafana, Envoy Gateway con el
+Gateway `principal`, cert-manager, External Secrets y Vault.
 
 ## Instalación con Helm
-
-Central:
 
 ```bash
 helm dependency build central/monitoring-stack
@@ -50,16 +45,7 @@ helm upgrade --install logging-operator central/monitoring-stack -n logging \
   --set operator.logging.controlNamespace=logging
 ```
 
-Cliente (ejemplo `cliente-demo`):
-
-```bash
-kubectl apply -f cliente/cliente-demo/secretos.yaml
-helm upgrade --install ingesta-mtls cliente/ingesta-mtls -n external-secrets -f cliente/cliente-demo/values.yaml
-helm upgrade --install prometheus prometheus-community/kube-prometheus-stack --version 92.10.1 -n monitoring \
-  -f cliente/valores/kube-prometheus-stack.yaml --set ingesta.nombre=cliente-demo
-helm upgrade --install operator oci://ghcr.io/kube-logging/helm-charts/logging-operator --version 6.9.0 -n logging \
-  -f cliente/valores/logging-operator.yaml
-```
+El cliente se instala desde la rama `cliente-mtls` (su README).
 
 Los Secrets de este repo son del laboratorio (Vault de pruebas en memoria). En producción, las credenciales de
 Vault las da quien gestiona Vault y no van en Git.

@@ -29,7 +29,7 @@ CENTRAL (cert-manager + ESO)                         VAULT (KV ingesta/)        
 | El cliente: nombre, IPs, duración del certificado | `ingesta.clientes` del values del entorno (`values-laboratorio.yaml`) | Tú, editando el YAML |
 | Su CA, su certificado, el PushSecret, el listener, la política, la ruta y las alertas | Namespace `monitoring` del central | El chart `monitoring-stack`, a partir del values |
 | Su entrada en Vault: política (leer solo `clientes/<cliente>` y `servidor`) y AppRole | Vault | El equipo de Vault (en el lab, `central/vault/`) |
-| `global.appName`, la URL de Vault y el AppRole | Values del chart `cliente/ingesta-mtls` del cliente | El repo de despliegue del cliente |
+| `global.appName`, la URL de Vault y el AppRole | Values del chart `cliente/ingesta-mtls` del cliente (rama `cliente-mtls`) | El repo de despliegue del cliente |
 
 **Lo que hay que tener presente:**
 - **La clave privada del cliente se genera en el central** y viaja por Vault, cifrada y auditada. Por eso la política
@@ -115,7 +115,7 @@ kubectl -n vault exec vault-0 -- vault kv get -address=http://127.0.0.1:8200 -fo
 
 ### 1.4 En el cliente: sus values
 
-En los values del chart `cliente/ingesta-mtls` (ejemplo: `cliente/cliente-demo/values.yaml`):
+En los values del chart `cliente/ingesta-mtls` de la rama `cliente-mtls` (ejemplo: `cliente/cliente-demo/values.yaml`):
 
 ```yaml
 global:
@@ -127,10 +127,11 @@ ingesta:
 ```
 
 ```bash
+# desde la rama cliente-mtls
 helm upgrade --install ingesta-mtls cliente/ingesta-mtls -n external-secrets -f cliente/cliente-b/values.yaml
 ```
 
-Prometheus y Fluentd del cliente usan los Secrets con `cliente/valores/` (en Prometheus, `ingesta.nombre: cliente-b`).
+Prometheus y Fluentd del cliente usan los Secrets con `cliente/valores/` de esa rama (en Prometheus, `ingesta.nombre: cliente-b`).
 
 Y el `secret_id` en el Secret `external-secrets/vault-approle` (clave `secret-id`). Si el clúster ya tiene un
 ClusterSecretStore hacia Vault con ese acceso, en vez de lo anterior:
