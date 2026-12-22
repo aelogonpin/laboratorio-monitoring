@@ -7,7 +7,7 @@ en la rama `monitorizacion-mtls`; Argo CD y la infraestructura del laboratorio, 
 ## Cómo funciona (visto desde el cliente)
 
 1. El central crea la CA y el certificado de este cliente, los renueva y los deja en Vault
-   (`ingesta/clientes/<cliente>`), con la CA de su servidor en `ingesta/servidor`. **El cliente no crea ni sube nada.**
+   (`ingesta/monitoring/certs/<cliente>`), con la CA de su servidor en `ingesta/monitoring/servidor`. **El cliente no crea ni sube nada.**
 2. El chart `cliente/ingesta-mtls` entra en Vault con el AppRole del cliente (solo puede **leer** lo suyo) y crea
    con ExternalSecrets los Secrets `ingesta-mtls` (`tls.crt`, `tls.key`) e `ingesta-ca-servidor` (`ca.crt`) en
    `monitoring` y `logging`.

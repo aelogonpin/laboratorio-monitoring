@@ -15,9 +15,9 @@ ingesta:
   namespaces: [monitoring, logging]   # Prometheus y Fluentd
   vault:
     server: ""                        # por cliente: URL del Vault al que llega
-    ruta: ingesta                     # KV v2
-    clave: clientes                   # certificado en <clave>/<appName> (lo escribe el central)
-    claveServidor: servidor           # CA de servidor del central; vacío si su certificado es de una CA pública
+    ruta: ingesta                     # motor KV v2 (el del laboratorio; en cada entorno, el suyo)
+    clave: monitoring/certs           # certificado en <clave>/<appName> (lo escribe el central)
+    claveServidor: monitoring/servidor # CA de servidor del central; vacío si su certificado es de una CA pública
     refreshInterval: 1h
     # ClusterSecretStore: crear uno con el AppRole del cliente, o crear: false y el nombre de uno que ya exista
     almacen: {crear: true, nombre: ingesta-vault}

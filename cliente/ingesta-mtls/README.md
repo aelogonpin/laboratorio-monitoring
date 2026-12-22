@@ -1,12 +1,12 @@
 # ingesta-mtls (cliente)
 
 Chart del lado cliente de la ingesta mTLS. **El cliente no crea certificados ni sube nada**: el central crea la CA y
-el certificado de este cliente, los renueva y los deja en Vault (`ingesta/clientes/<cliente>`). Este chart solo los
+el certificado de este cliente, los renueva y los deja en Vault (`ingesta/monitoring/certs/<cliente>`). Este chart solo los
 trae, en cada namespace que envía:
 
 | Recurso | Qué hace |
 |---|---|
-| ClusterSecretStore `ingesta-vault` | Entrada a Vault con el AppRole del cliente (solo puede **leer** su ruta y `servidor`) |
+| ClusterSecretStore `ingesta-vault` | Entrada a Vault con el AppRole del cliente (solo puede **leer** su ruta y `monitoring/servidor`) |
 | ExternalSecret `ingesta-mtls` (por namespace) | Secret `kubernetes.io/tls` con `tls.crt` y `tls.key` del cliente |
 | ExternalSecret `ingesta-ca-servidor` (por namespace) | Secret con `ca.crt` de la CA del certificado de servidor del central |
 
