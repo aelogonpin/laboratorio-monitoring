@@ -587,7 +587,7 @@ tenant:
   readinessProbe: {enabled: true}
 
 # Ingesta mTLS (templates/ingesta). Clientes en ingesta.clientes, abajo (doc/ingesta-mtls.md).
-# Requiere Envoy Gateway (GatewayClass con mergeGateways) y un motor de NetworkPolicy en el clúster.
+# Requiere Envoy Gateway (GatewayClass con mergeGateways).
 ingesta:
   dominio: ingest.10.99.90.58.nip.io
   # Gateway propio de la ingesta (un listener HTTPS por cliente). Su GatewayClass debe ser de Envoy Gateway con
@@ -632,19 +632,6 @@ ingesta:
     mimir: {namespace: monitoring, service: mimir-distributor, port: 8080,
             pods: {app.kubernetes.io/name: mimir, app.kubernetes.io/component: distributor}}
   cortexTenant: {namespace: monitoring, service: cortex-tenant, port: 8080}
-  politicaRed:
-    enabled: true
-    modo: namespace
-    # Namespace de los pods de Envoy (los únicos de fuera que entran a los backends)
-    gatewayNamespace: envoy-gateway-system
-    namespaces:
-      monitoring:
-        permitidos:
-          - {namespace: logging, pods: {app.kubernetes.io/name: loki}}
-      logging:
-        permitidos:
-          - {namespace: monitoring, pods: {app.kubernetes.io/name: prometheus}}
-    internosPermitidos: []
   alertas:
     enabled: true
     sinDatos: {enabled: true, minutos: 30}

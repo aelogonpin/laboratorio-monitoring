@@ -19,7 +19,7 @@ Cliente (Prometheus / Fluentd)                         Central
                               4. HTTPRoute ingesta-<cliente>: solo rutas de envío               resto -> 404
                                  y fija X-Scope-OrgID = <cliente> (pisa el que mande el cliente)
                                     │
-                                    ▼  HTTP interno (NetworkPolicy: solo entra Envoy)
+                                    ▼  HTTP interno
                               loki-write / mimir-distributor
 ```
 
@@ -31,7 +31,6 @@ Cliente (Prometheus / Fluentd)                         Central
 | `templates/ingesta/entrega.yaml` | PushSecret por cliente (certificado y clave a Vault) y de la CA de servidor |
 | `templates/ingesta/proteccion.yaml` | ValidatingAdmissionPolicy sobre las CAs de los clientes |
 | `templates/ingesta/envoy.yaml` | Gateway de la ingesta y, por cliente, ClientTrafficPolicy, HTTPRoute y SecurityPolicy |
-| `templates/ingesta/politica-red.yaml` | NetworkPolicy que cierra los namespaces `monitoring` y `logging` |
 | `templates/ingesta/alertas.yaml` | Alertas: política no aplicada, CA que falta, entrega que falla, certificado sin renovar, cliente sin datos |
 | `templates/ingesta/_helpers.tpl` | Lee y valida los clientes de `ingesta.clientes` |
 | `values.yaml` → `ingesta:` | Gateway, destinos, política de red y alertas (comunes a todos) |
@@ -49,7 +48,6 @@ Cliente (Prometheus / Fluentd)                         Central
 | `Gateway ingesta` (si hay clientes) | Gateway API | Un listener HTTPS por cliente. Se fusiona con el Gateway de la plataforma (`mergeGateways`): mismo Envoy, misma IP |
 | `BackendTrafficPolicy ingesta-limite-cuerpo` | Envoy Gateway | Tamaño máximo de cada envío (`requestBuffer`) |
 | `ReferenceGrant ingesta-desde-monitoring` (en `logging`) | Gateway API | Deja a las HTTPRoute de `monitoring` enviar a `loki-write` |
-| `NetworkPolicy ingesta-cerrar-monitoring` / `-logging` | Kubernetes | Mimir y Loki no autentican: solo entra Envoy (y lo listado en `ingesta.politicaRed`) |
 | `PrometheusRule ingesta-mtls` | Prometheus Operator | Alertas (sección de alertas de la guía) |
 | `PushSecret ingesta-ca-servidor` | External Secrets | Con `entrega.pushSecret` y CA de servidor propia: su `ca.crt` a `rutaServidor` |
 | `ValidatingAdmissionPolicy <release>-ingesta-cas-clientes` (+ Binding) | Kubernetes | Con `ingesta.proteger`: las CAs `ca-<cliente>` no se borran sin `ingesta.borrable=true` |
@@ -107,7 +105,6 @@ Lo que sigue siendo de personas: su IP de salida y, en Vault, su política y su 
 - Envoy Gateway con una GatewayClass (`ingesta.gateway.className`) cuyo `EnvoyProxy` tenga `mergeGateways: true`.
 - El Service de Envoy con `externalTrafficPolicy: Local` (IP real del cliente) y delante solo L4.
 - Métricas del Envoy en Prometheus (PodMonitor): la alerta de cliente sin datos usa `envoy_cluster_upstream_rq_xx`.
-- Un motor de NetworkPolicy en el clúster.
 - `ingesta.servidorTLS`: en producción, el certificado del wildcard `*.ingest.<dominio>`.
 - Para la entrega por Vault: External Secrets y un ClusterSecretStore (`ingesta.entrega.pushSecret.secretStoreRef`)
   que pueda escribir en `<ruta>/*` y `rutaServidor`.

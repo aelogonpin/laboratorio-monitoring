@@ -4,6 +4,8 @@ This file documents all notable changes to the monitoring-stack Helm Chart. The 
 
 ## Sin publicar (rama monitorizacion-mtls)
 
+- Fuera las NetworkPolicy de la ingesta (`templates/ingesta/politica-red.yaml` y `ingesta.politicaRed`):
+  `monitoring` y `logging` quedan abiertos dentro del clúster (Mimir y Loki no autentican).
 - Un solo values: lo de `central/values-laboratorio.yaml` pasa a `values.yaml` (y el S3 y la StorageClass de Loki a
   `values-logging.yaml`); el fichero desaparece y las releases se instalan sin `-f` extra.
 - Fuera `grafana-dev` (dependencia, `global.monitoring.grafana-dev` y sus values): sin entornos de desarrollo.

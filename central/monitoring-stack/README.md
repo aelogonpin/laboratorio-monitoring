@@ -81,9 +81,6 @@ Para que alguien vea solo un cliente, pon solo su tenant (`cliente-a`) en la cab
 A mano: `curl -H 'X-Scope-OrgID: k0s-central|cliente-a' http://localhost:8080/prometheus/api/v1/query?query=up`
 (con el `port-forward` a `mimir-gateway` de `NOTES.txt`).
 
-La NetworkPolicy de la ingesta cierra los namespaces `monitoring` y `logging`: la Grafana externa, si está en este
-clúster, entra solo si su namespace está en `ingesta.politicaRed.namespaces.<ns>.permitidos`.
-
 No hay values de entorno aparte: Helm carga `values.yaml` como base en las tres releases y `values-logging.yaml` o
 `values-logging-operator.yaml` solo cambian lo de su release.
 Las flags `global.monitoring.*` / `global.logging.*` activan cada pieza. `charts/` y `Chart.lock` no se versionan.
