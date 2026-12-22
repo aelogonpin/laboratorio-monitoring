@@ -53,13 +53,27 @@ Quién hace qué:
 
 Si el central ya recibe clientes, salta a la **PARTE B**.
 
+### Antes de nada: cómo se usa la web de Vault en esta guía
+
+Todo lo de Vault se hace en su **interfaz web** (`<vault>/ui`), con un usuario con permisos de administrador. Menú de
+la izquierda:
+
+| Menú | Para qué en esta guía |
+|---|---|
+| **Secrets Engines** (o *Secrets*) | Ver el motor y, dentro, los certificados que sube el central |
+| **Access** → *Authentication Methods* | Comprobar que existe el método **AppRole** |
+| **Policies** → *ACL Policies* | Crear y editar las políticas (quién lee y escribe qué) |
+| **Consola web** (icono `>_` arriba, *Developer console* o *Web REPL*) | Solo para los AppRoles (ver abajo) |
+
+**Los AppRoles no tienen formulario en la web de Vault**: no se pueden crear con botones. Se hacen desde la
+**consola web**, que está dentro de la propia web (icono `>_`): se escribe una línea y se pulsa Intro. Son tres
+líneas por AppRole y van copiadas en esta guía. Si los AppRoles los crea otra persona o equipo, pásale esas líneas.
+
 ### A1. Vault: el motor y la "carpeta"
 
 1. Comprueba que tu motor existe y es **KV versión 2**:
-
-   ```bash
-   vault secrets list -detailed | grep '<motor>/'      # tiene que salir "kv" y "version:2"
-   ```
+   - **Secrets Engines** → busca `<motor>/` en la lista → entra.
+   - Pestaña **Configuration** (o *Configure*): tiene que poner **Version: 2** (en la lista también sale como `v2`).
 
    Si fuera versión 1, para: los charts usan v2.
 
@@ -82,22 +96,43 @@ Si el central ya recibe clientes, salta a la **PARTE B**.
 
 ### A2. Vault: permiso del central para escribir
 
-El central entra en Vault con **su** AppRole. Si ya tiene uno (porque ya usa ese Vault), añade estas reglas a su
-política; si no, crea política y AppRole:
+El central entra en Vault con **su** AppRole. Hay dos situaciones:
 
-```bash
-vault policy write monitoring-central - <<'EOF'
-path "<motor>/data/monitoring/certs/*"      { capabilities = ["create", "read", "update", "delete"] }
-path "<motor>/metadata/monitoring/certs/*"  { capabilities = ["create", "read", "update", "delete", "list"] }
-path "<motor>/data/monitoring/servidor"      { capabilities = ["create", "read", "update", "delete"] }
-path "<motor>/metadata/monitoring/servidor"  { capabilities = ["create", "read", "update", "delete", "list"] }
-EOF
+**a) El central ya tiene AppRole y política** (ya usa ese Vault para otras cosas):
 
-# Solo si el central aún no tiene AppRole:
-vault write auth/approle/role/monitoring-central token_policies=monitoring-central token_ttl=1h token_max_ttl=4h
-vault read  auth/approle/role/monitoring-central/role-id            # → role_id (no es secreto)
-vault write -f auth/approle/role/monitoring-central/secret-id       # → secret_id (ES SECRETO: nunca en Git)
-```
+1. **Policies** → *ACL Policies* → pulsa en **su política**.
+2. **Edit policy**.
+3. Añade **al final**, sin borrar nada de lo que había, estas cuatro líneas:
+
+   ```hcl
+   path "<motor>/data/monitoring/certs/*"      { capabilities = ["create", "read", "update", "delete"] }
+   path "<motor>/metadata/monitoring/certs/*"  { capabilities = ["create", "read", "update", "delete", "list"] }
+   path "<motor>/data/monitoring/servidor"      { capabilities = ["create", "read", "update", "delete"] }
+   path "<motor>/metadata/monitoring/servidor"  { capabilities = ["create", "read", "update", "delete", "list"] }
+   ```
+
+4. **Save**. Listo: no hay que tocar el AppRole, coge la política nueva en su siguiente entrada.
+
+**b) El central aún no tiene nada:**
+
+1. **Policies** → *ACL Policies* → **Create ACL policy**.
+   - *Name*: `monitoring-central`
+   - *Policy*: las cuatro líneas de arriba.
+   - **Create policy**.
+2. **Access** → *Authentication Methods*: si no aparece `approle/`, **Enable new method** → **AppRole** →
+   **Enable method** (deja todo por defecto).
+3. Abre la **consola web** (`>_`) y escribe, una línea cada vez:
+
+   ```
+   write auth/approle/role/monitoring-central token_policies=monitoring-central token_ttl=1h token_max_ttl=4h
+   read auth/approle/role/monitoring-central/role-id
+   write -force auth/approle/role/monitoring-central/secret-id
+   ```
+
+   - La 1ª crea el AppRole con la política.
+   - La 2ª enseña el **role_id**: no es secreto, cópialo (va en el ClusterSecretStore, A3).
+   - La 3ª enseña el **secret_id**: **es secreto**. Cópialo directamente al paso A3.1, sin guardarlo en ningún
+     fichero ni hacerle captura. Si se pierde, se genera otro repitiendo esa línea.
 
 Por qué cada cosa:
 - `data/...`: escribir y leer el certificado. En KV v2 la ruta real lleva `data/` en medio.
@@ -229,17 +264,33 @@ helm upgrade --install logging-operator central/monitoring-stack -n logging \
 
 **Solo lectura y solo lo suyo.** Nunca `certs/*` en un cliente: podría leer la clave de otro y hacerse pasar por él.
 
-```bash
-vault policy write monitoring-cliente-<cliente> - <<'EOF'
-path "<motor>/data/monitoring/certs/<cliente>" { capabilities = ["read"] }
-path "<motor>/data/monitoring/servidor"         { capabilities = ["read"] }
-EOF
-vault write auth/approle/role/monitoring-cliente-<cliente> token_policies=monitoring-cliente-<cliente> token_ttl=1h token_max_ttl=4h
-vault read  auth/approle/role/monitoring-cliente-<cliente>/role-id         # → role_id: va en sus values
-vault write -f auth/approle/role/monitoring-cliente-<cliente>/secret-id    # → secret_id: va a SU clúster, nunca a Git
-```
+1. **Policies** → *ACL Policies* → **Create ACL policy**.
+   - *Name*: `monitoring-cliente-tienda-norte`
+   - *Policy*:
 
-La línea de `servidor` solo hace falta con CA de servidor propia (A4); con CA pública sobra.
+     ```hcl
+     path "<motor>/data/monitoring/certs/tienda-norte" { capabilities = ["read"] }
+     path "<motor>/data/monitoring/servidor"            { capabilities = ["read"] }
+     ```
+
+   - **Create policy**.
+
+   La línea de `servidor` solo hace falta con CA de servidor propia (A4); con CA pública sobra.
+   Revisa que el nombre del cliente está **bien escrito**: si no coincide con el del central, no podrá leer.
+
+2. **Consola web** (`>_`), una línea cada vez:
+
+   ```
+   write auth/approle/role/monitoring-cliente-tienda-norte token_policies=monitoring-cliente-tienda-norte token_ttl=1h token_max_ttl=4h
+   read auth/approle/role/monitoring-cliente-tienda-norte/role-id
+   write -force auth/approle/role/monitoring-cliente-tienda-norte/secret-id
+   ```
+
+   - **role_id** (2ª línea): va en los values del cliente (B3). No es secreto.
+   - **secret_id** (3ª línea): **secreto**. Va directo al clúster del cliente (justo abajo), nunca a Git ni a un
+     fichero ni a un chat.
+
+3. Comprobar: **Policies** → *ACL Policies* → aparece `monitoring-cliente-tienda-norte`.
 
 El `secret_id`, en el clúster del cliente (quien tenga acceso a ese clúster):
 
@@ -278,9 +329,12 @@ Comprobar (en el central):
 ```bash
 kubectl -n monitoring get certificate ca-tienda-norte cliente-tienda-norte     # READY True
 kubectl -n monitoring get pushsecret ingesta-tienda-norte                      # Synced
-vault kv get -format=json -mount=<motor> monitoring/certs/tienda-norte | jq '.data.data | keys'   # ["tls.crt","tls.key"]
 curl -sk -o /dev/null -w '%{http_code}\n' -X POST https://tienda-norte.<dominio>/api/v1/push   # 000 = pide certificado: bien
 ```
+
+Y en la web de Vault: **Secrets Engines** → `<motor>` → `monitoring/` → `certs/` → **`tienda-norte`**. Tienen que
+salir dos claves, `tls.crt` y `tls.key`, con el valor oculto. **No pulses el ojo ni copies `tls.key`**: es la clave
+privada del cliente. Con ver que están, basta.
 
 Si `pushsecret` no sale `Synced`: `kubectl -n monitoring describe pushsecret ingesta-tienda-norte` (casi siempre es la
 política del central, A2).
@@ -367,10 +421,10 @@ Y en la Grafana externa, con `tienda-norte` en la cabecera `X-Scope-OrgID` (READ
 
 ### Lista rápida (para las siguientes veces)
 
-- [ ] B1 Vault: política `monitoring-cliente-<cliente>` + AppRole → `role_id` y `secret_id`
+- [ ] B1 Vault (web): política `monitoring-cliente-<cliente>` en *Policies*; AppRole con la consola `>_` → `role_id` y `secret_id`
 - [ ] B1 `secret_id` en `external-secrets/vault-approle` del clúster del cliente
 - [ ] B2 Central: `ingesta.clientes` + `grafanaClusters` → commit → `helm upgrade monitoring`
-- [ ] B2 Comprobar: Certificate READY, PushSecret Synced, `vault kv get` con `tls.crt` y `tls.key`
+- [ ] B2 Comprobar: Certificate READY, PushSecret Synced, en la web de Vault `monitoring/certs/<cliente>` con `tls.crt` y `tls.key`
 - [ ] B3 Cliente: copiar carpeta, `appName`, `ruta`, `roleId`, `clusterName` (×2)
 - [ ] B4 Instalar: secretos → ingesta-mtls → Prometheus → logging-operator
 - [ ] B5 / B6 Comprobar: ExternalSecret Synced y datos con su tenant
@@ -454,7 +508,7 @@ Central: cambia su `ipPermitidas` y `helm upgrade`. Mientras no lo hagas, recibe
 | Síntoma | Dónde | Causa típica |
 |---|---|---|
 | `pushsecret` no `Synced` | Central | Política del central sin `data/` o `metadata/` de `monitoring/certs/*` (A2); ClusterSecretStore `vault` no `Valid` |
-| `vault kv get` no encuentra el secreto | Vault | El PushSecret aún no ha corrido o la ruta del store no es `<motor>` |
+| En la web de Vault no aparece `monitoring/certs/<cliente>` | Vault | El PushSecret aún no ha corrido o la ruta del store no es `<motor>` |
 | `clustersecretstore ingesta-vault` no `Valid` | Cliente | No llega a `<vault>` (firewall), `roleId` mal o falta el Secret `vault-approle` |
 | `externalsecret` con error `permission denied` | Cliente | Su política no tiene `<motor>/data/monitoring/certs/<cliente>` o el nombre no coincide |
 | `externalsecret` con `secret not found` | Cliente | `appName` distinto del `nombre` del central, o el central aún no lo ha subido |
@@ -469,7 +523,9 @@ Para ir más a fondo: `central/GUIA-CLIENTES-INGESTA.md` (alertas y protecciones
 
 1. Central: quitarlo de `ingesta.clientes` y de `grafanaClusters` → `helm upgrade` (borra también su entrada de Vault).
 2. Central: borrar sus Secrets `ca-<cliente>` (con la anotación `ingesta.borrable=true`) y `cliente-<cliente>`.
-3. Vault: borrar su política y su AppRole.
+3. Vault (web): **Policies** → `monitoring-cliente-<cliente>` → **Delete**. Y en la consola `>_`:
+   `delete auth/approle/role/monitoring-cliente-<cliente>`. Su certificado ya lo borró el paso 1: comprueba en
+   **Secrets Engines** → `<motor>` → `monitoring/certs/` que no está.
 4. Cliente: `ingesta.enabled: false` o desinstalar.
 
 Paso a paso: `central/GUIA-CLIENTES-INGESTA.md`, sección 4.
