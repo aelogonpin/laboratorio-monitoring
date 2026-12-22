@@ -20,7 +20,18 @@
         "logging",
         "parameters"
       ],
-      "properties": {}
+      "properties": {
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "grafanaClusters": {
+              "type": "string",
+              "pattern": "^$|^[A-Za-z0-9._-]+(\\|[A-Za-z0-9._-]+)*$",
+              "description": "Tenants (X-Scope-OrgID) separados por |, p. ej. k0s-central|cliente-demo|cliente-b"
+            }
+          }
+        }
+      }
     },
     "ingesta": {
       "type": "object",

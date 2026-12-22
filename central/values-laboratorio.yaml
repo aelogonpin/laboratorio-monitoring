@@ -12,6 +12,8 @@ global:
     bootstrap: kafka-kafka-bootstrap.monitoring.svc.cluster.local:9092
   parameters:
     clusterName: k0s-central
+    # el central y el tenant de cada cliente de ingesta.clientes (alta y baja: central/GUIA-CLIENTES-INGESTA.md)
+    grafanaClusters: k0s-central|cliente-demo|cliente-b
 mimir:
   mimir:
     structuredConfig:

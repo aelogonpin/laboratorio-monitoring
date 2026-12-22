@@ -21,6 +21,11 @@ global:
     clusterName: ""
     timezone: &timezone "Europe/Madrid"
     existingSecret: &existingSecret monitoring-secrets
+    # Tenants (X-Scope-OrgID) que se consultan juntos, separados por |: el clusterName del central y el tenant de cada
+    # cliente de ingesta.clientes (su nombre, salvo que lleve tenant). Mimir y Loki los federan en una sola consulta.
+    # Lo usa quien consulte (p. ej. la cabecera X-Scope-OrgID de los datasources de una Grafana externa; ejemplo en
+    # README.md) y NOTES.txt avisa de los tenants que falten. Ejemplo: "k0s-central|cliente-demo|cliente-b".
+    grafanaClusters: ""
   extraEnv:
   - name: S3_ACCESS_KEY
     valueFrom:

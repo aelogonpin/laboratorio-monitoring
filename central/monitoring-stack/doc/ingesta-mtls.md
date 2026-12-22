@@ -94,8 +94,8 @@ ingesta:
 Paso a paso, a mano y explicando cada comando: `central/GUIA-CLIENTES-INGESTA.md` del repo del laboratorio.
 En resumen:
 
-- **Alta**: su política y su AppRole en Vault (solo leer lo suyo), añadirlo a `ingesta.clientes` (y su tenant
-  en la Grafana que lo lea), y en el cliente `global.appName` y su acceso a Vault. Nada que copiar a mano.
+- **Alta**: su política y su AppRole en Vault (solo leer lo suyo), añadirlo a `ingesta.clientes` y a
+  `grafanaClusters`, y en el cliente `global.appName` y su acceso a Vault. Nada que copiar a mano.
 - **Renovación**: sola. cert-manager → PushSecret → Vault → ExternalSecret del cliente → Prometheus / Reloader.
 - **Cambio de CA** (cortar sus certificados ya): borrar `ca-<cliente>` (con la anotación) y `cliente-<cliente>`.
 - **Baja**: quitarlo del values (se borra también de Vault) y borrar a mano sus Secrets `ca-` y `cliente-`.

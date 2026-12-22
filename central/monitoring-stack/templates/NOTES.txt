@@ -3,6 +3,21 @@ monitoring-stack {{ .Chart.Version }} - release {{ .Release.Name }} en {{ .Relea
 {{- if $g.monitoring.ingesta }}
 Ingesta mTLS: https://<cliente>.{{ .Values.ingesta.dominio }} - {{ len .Values.ingesta.clientes }} cliente(s)
 {{- end }}
+{{- with $g.parameters.grafanaClusters }}
+Tenants (global.parameters.grafanaClusters): {{ . }}
+{{- $lista := splitList "|" . }}
+{{- $faltan := list }}
+{{- if and $g.parameters.clusterName (not (has $g.parameters.clusterName $lista)) }}{{ $faltan = append $faltan $g.parameters.clusterName }}{{ end }}
+{{- if $g.monitoring.ingesta }}
+{{- range $.Values.ingesta.clientes }}
+{{- $t := include "ms.ingesta.tenant" . }}
+{{- if not (has $t $lista) }}{{ $faltan = append $faltan $t }}{{ end }}
+{{- end }}
+{{- end }}
+{{- if $faltan }}
+  AVISO: no están en grafanaClusters (no se verán en la consulta federada): {{ join ", " $faltan }}
+{{- end }}
+{{- end }}
 {{- if or $g.monitoring.prometheus $g.monitoring.mimir $g.logging.loki }}
 Sin ruta pública (personal autorizado, con su kubeconfig):
 {{- end }}
