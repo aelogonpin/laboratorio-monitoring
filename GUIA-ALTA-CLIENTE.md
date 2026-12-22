@@ -327,23 +327,60 @@ helm upgrade --install logging-operator central/monitoring-stack -n logging \
 | ¿Ya tiene External Secrets conectado a Vault? | sí / no | Si sí, caso C3 |
 | ¿Usa el chart de herramientas de la empresa? | sí (lo normal) / no | Si no, caso C6 |
 
-### B1. Vault: su política y su AppRole
+### B1. Vault: que el cliente pueda leer su certificado
 
 **Solo lectura y solo lo suyo.** Nunca `certs/*` en un cliente: podría leer la clave de otro y hacerse pasar por él.
 
+Las dos reglas que necesita el cliente (las mismas en las dos opciones de abajo):
+
+```hcl
+path "<motor>/data/monitoring/certs/tienda-norte" { capabilities = ["read"] }
+path "<motor>/data/monitoring/servidor"            { capabilities = ["read"] }
+```
+
+La línea de `servidor` solo hace falta con CA de servidor propia (A4); con CA pública sobra. Revisa que el nombre del
+cliente está **bien escrito**: si no coincide con el del central, no podrá leer.
+
+Elige **una** opción:
+
+#### Opción A (recomendada si existe): reutilizar el AppRole que ya tiene el clúster del cliente
+
+Si el chart de herramientas de la empresa ya conecta ese clúster a Vault con **su propio AppRole** (y una tarea que
+rota su `secret_id`), no crees otro: dale permiso a ese.
+
+1. Averigua en el clúster del cliente, sin enseñar el secreto, qué AppRole usa:
+
+   ```bash
+   kubectl get clustersecretstore -o yaml | grep -A6 appRole
+   # path:      <ruta del método AppRole>        → p. ej. "approle" o el nombre del cliente
+   # roleRef / roleId:  de dónde sale su role_id
+   # secretRef: {name: <secret>, key: <clave>}   → el Secret con su secret_id (lo mantiene la rotación)
+   ```
+
+2. En la web de Vault, **Policies** → *ACL Policies* → la política de **ese** AppRole → **Edit policy** → añade al
+   final las dos reglas de arriba → **Save**. (Si no sabes qué política tiene, consola `>_`:
+   `read auth/<path>/role/<nombre del rol>` → `token_policies`.)
+
+3. Su `role_id`: si el ClusterSecretStore lo lee de un Secret (`roleRef`), está en ese Secret; si no, consola `>_`:
+   `read auth/<path>/role/<nombre del rol>/role-id`. No es secreto.
+
+4. En B5 usarás ese mismo AppRole:
+
+   ```yaml
+   appRole:
+     path: <path del paso 1>
+     roleId: <su role_id>
+     secretRef: {name: <secret del paso 1>, key: <clave del paso 1>, namespace: external-secrets}
+   ```
+
+Ventajas: no hay AppRole nuevo ni `secret_id` que copiar, y la rotación que ya existe sigue funcionando sola.
+
+#### Opción B: un AppRole nuevo solo para la ingesta
+
 1. **Policies** → *ACL Policies* → **Create ACL policy**.
    - *Name*: `monitoring-cliente-tienda-norte`
-   - *Policy*:
-
-     ```hcl
-     path "<motor>/data/monitoring/certs/tienda-norte" { capabilities = ["read"] }
-     path "<motor>/data/monitoring/servidor"            { capabilities = ["read"] }
-     ```
-
+   - *Policy*: las dos reglas de arriba.
    - **Create policy**.
-
-   La línea de `servidor` solo hace falta con CA de servidor propia (A4); con CA pública sobra.
-   Revisa que el nombre del cliente está **bien escrito**: si no coincide con el del central, no podrá leer.
 
 2. **Consola web** (`>_`), una línea cada vez:
 
@@ -353,17 +390,17 @@ helm upgrade --install logging-operator central/monitoring-stack -n logging \
    write -force auth/approle/role/monitoring-cliente-tienda-norte/secret-id
    ```
 
-   - **role_id** (2ª línea): va en los values del cliente (B3). No es secreto.
+   - **role_id** (2ª línea): va en los values del cliente (B5). No es secreto.
    - **secret_id** (3ª línea): **secreto**. Va directo al clúster del cliente (justo abajo), nunca a Git ni a un
      fichero ni a un chat.
 
-3. Comprobar: **Policies** → *ACL Policies* → aparece `monitoring-cliente-tienda-norte`.
+3. El `secret_id`, en el clúster del cliente (quien tenga acceso a ese clúster):
 
-El `secret_id`, en el clúster del cliente (quien tenga acceso a ese clúster):
+   ```bash
+   kubectl -n external-secrets create secret generic vault-approle --from-literal=secret-id='<secret_id>'
+   ```
 
-```bash
-kubectl -n external-secrets create secret generic vault-approle --from-literal=secret-id='<secret_id>'
-```
+   Ojo: este `secret_id` **no se rota solo** con esta opción. Que lo rote quien gestione Vault, o usa la opción A.
 
 ### B2. Central: añadir el cliente
 
@@ -509,13 +546,14 @@ no arranca: es normal.
      vault:
        server: <vault>
        ruta: <motor>                       # el motor; lo demás (monitoring/certs, monitoring/servidor) ya viene bien
-       appRole: {roleId: <role_id de B1>}
+       appRole: {roleId: <role_id de B1>}  # opción B. Con la opción A de B1: path, roleId y secretRef de ese AppRole
        # refreshInterval: 1h               # por defecto 1h; el ejemplo trae 5m del laboratorio: quítalo
    ```
 
    Con CA de servidor pública, añade `claveServidor: ""` dentro de `vault` (C4).
 
-3. El `secret_id` ya está en el clúster (B1). Ni contraseñas ni el `secret_id` van en estos ficheros.
+3. El `secret_id` ya está en el clúster (B1: el de su AppRole de siempre, o el Secret `vault-approle`). Ni contraseñas
+   ni el `secret_id` van en estos ficheros.
 
 4. Instalar (necesita el External Secrets del chart corporativo funcionando):
 
@@ -556,8 +594,7 @@ Y en la Grafana externa, con `tienda-norte` en la cabecera `X-Scope-OrgID` (READ
 
 ### Lista rápida (para las siguientes veces)
 
-- [ ] B1 Vault (web): política `monitoring-cliente-<cliente>` en *Policies*; AppRole con la consola `>_` → `role_id` y `secret_id`
-- [ ] B1 `secret_id` en `external-secrets/vault-approle` del clúster del cliente
+- [ ] B1 Vault (web): las dos reglas de lectura en la política de su AppRole de siempre (opción A) **o** política + AppRole nuevos y `secret_id` en `external-secrets/vault-approle` (opción B)
 - [ ] B2 Central: **solo** `ingesta.clientes` + `grafanaClusters` → commit → `helm upgrade monitoring`
 - [ ] B2 Comprobar: Certificate READY, PushSecret Synced, en la web de Vault `monitoring/certs/<cliente>` con `tls.crt` y `tls.key`
 - [ ] (Solo si cerraste el NSG por IPs, A4 opción b) añadir su IP en `loadBalancerSourceRanges`
@@ -586,8 +623,8 @@ La PARTE B tal cual.
 
 ### C3. El cliente ya tiene External Secrets conectado a Vault
 
-No hace falta otro ClusterSecretStore: usa el suyo, siempre que su AppRole pueda leer
-`<motor>/data/monitoring/certs/<cliente>` (añade las reglas de B1 a **su** política) y su `path` sea `<motor>`.
+Si su ClusterSecretStore apunta **al mismo motor** (`path: <motor>`), úsalo tal cual, siempre que su AppRole pueda
+leer `<motor>/data/monitoring/certs/<cliente>` (añade las reglas de B1 a **su** política):
 
 ```yaml
 ingesta:
@@ -596,6 +633,9 @@ ingesta:
 ```
 
 Entonces no necesitas `server`, `roleId` ni el Secret `vault-approle`.
+
+Si apunta a **otro motor** (lo normal: el de ese cliente), un ClusterSecretStore solo sirve para un motor: usa la
+**opción A de B1** (mismo AppRole, ClusterSecretStore nuevo `ingesta-vault` hacia `<motor>`).
 
 ### C4. El certificado del servidor es de una CA pública
 
