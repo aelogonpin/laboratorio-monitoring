@@ -39,6 +39,11 @@ de la rama `monitorizacion-mtls`.
 
 ## Instalación (ejemplo `cliente-demo`)
 
+**Si el clúster usa el chart de herramientas de la empresa** (lo normal): de aquí **solo** se instala
+`cliente/ingesta-mtls`. Prometheus, logging-operator, External Secrets, Reloader y cert-manager vienen de ese chart,
+cambiando a dónde envían (`GUIA-ALTA-CLIENTE.md` de la rama `monitorizacion-mtls`, pasos B3 a B5). Lo de abajo es
+para un clúster sin él (como el laboratorio):
+
 ```bash
 kubectl apply -f cliente/cliente-demo/secretos.yaml
 helm upgrade --install ingesta-mtls cliente/ingesta-mtls -n external-secrets -f cliente/cliente-demo/values.yaml
