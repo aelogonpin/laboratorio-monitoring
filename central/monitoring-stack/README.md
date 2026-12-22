@@ -12,7 +12,7 @@ aparte de cada entorno, y `values.schema.json` comprueba que estén.
 
 | Ruta | Qué es |
 |---|---|
-| `Chart.yaml` | Dependencias: logging-operator, loki, grafana y grafana-dev, mimir, kube-prometheus-stack, cortex-tenant |
+| `Chart.yaml` | Dependencias: logging-operator, loki, grafana, mimir, kube-prometheus-stack, cortex-tenant |
 | `values.yaml` | Release `monitoring` (valores comunes, sin entorno) |
 | `values-logging.yaml` | Release `logging` (Loki) |
 | `values-logging-operator.yaml` | Release del logging-operator |
@@ -44,7 +44,7 @@ ingesta:
 |---|---|
 | Personas | Grafana: `https://<hosts.monitoring>/grafana` (login de Grafana) |
 | Clientes externos | Ingesta mTLS: `https://<cliente>.<ingesta.dominio>` con su certificado, solo envío |
-| Personal autorizado | `kubectl port-forward` a Prometheus, Alertmanager, Mimir o Loki (sin ruta pública; ver `NOTES.txt`) |
+| Personal autorizado | `kubectl port-forward` a Prometheus, Mimir o Loki (sin ruta pública; ver `NOTES.txt`) |
 
 Cada release usa el values del chart (`values.yaml`, `values-logging.yaml` o `values-logging-operator.yaml`) más el del entorno.
 Las flags `global.monitoring.*` / `global.logging.*` activan cada pieza. `charts/` y `Chart.lock` no se versionan.

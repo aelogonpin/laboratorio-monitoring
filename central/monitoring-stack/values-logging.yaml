@@ -1,8 +1,6 @@
 global:
   monitoring:
-    alertmanager: false
     grafana: false
-    grafana-dev: false
     oncall: false
     mimir: false
     tenant: false
@@ -70,7 +68,6 @@ loki:
       multi_tenant_queries_enabled: true
     rulerConfig:
       enable_api: true
-      enable_alertmanager_v2: true
       rule_path: "/tmp/custom_rules"
       storage:
         local:
@@ -79,7 +76,6 @@ loki:
       ring:
         kvstore:
           store: inmemory
-      alertmanager_url: http://mimir-alertmanager.monitoring.svc.cluster.local:8080/alertmanager
 
     pattern_ingester:
       enabled: true

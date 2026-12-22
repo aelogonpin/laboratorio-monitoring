@@ -5,11 +5,8 @@ global:
     buckets:
       mimirBlocks: mimir-blocks
       mimirRuler: mimir-ruler
-      mimirAlertmanager: mimir-alertmanager
   monitoring:
-    alertmanager: false
     grafana: true
-    grafana-dev: false
     mimir: true
     tenant: true
     ingesta: true
@@ -191,19 +188,6 @@ grafana:
         secureJsonData:
           httpHeaderValue1: '{{ .Values.global.parameters.grafanaClusters }}'
           basicAuthPassword: $LOKI_PASS
-  # Contact point que usan las reglas de templates/alerts (notification_settings.receiver): reenvía al
-  # Alertmanager de kube-prometheus-stack.
-  alerting:
-    contactpoints.yaml:
-      apiVersion: 1
-      contactPoints:
-      - orgId: 1
-        name: alertmanagerExternal
-        receivers:
-        - uid: alertmanagerExternal
-          type: prometheus-alertmanager
-          settings:
-            url: http://monitoring-prometheus-alertmanager.monitoring.svc:9093
 
   serviceMonitor:
     enabled: true
@@ -220,22 +204,7 @@ mimir:
       activity_tracker:
         filepath: /active-query-tracker/activity.log
 
-      alertmanager:
-        data_dir: /data
-        enable_api: true
-        external_url: /alertmanager
-        {{- if .Values.alertmanager.zoneAwareReplication.enabled }}
-        sharding_ring:
-          zone_awareness_enabled: true
-        {{- end }}
-        {{- if .Values.alertmanager.fallbackConfig }}
-        fallback_config_file: /configs/alertmanager_fallback_config.yaml
-        {{- end }}
 
-      alertmanager_storage:
-        backend: s3
-        s3:
-          bucket_name: {{ .Values.global.objectStorage.buckets.mimirAlertmanager }}
 
       blocks_storage:
         backend: s3
@@ -382,7 +351,6 @@ mimir:
       ## Remove rules from mimir ruler, to check from prometheus stack
       ##
       ruler:
-        alertmanager_url: dnssrvnoa+http://_http-metrics._tcp.{{ template "mimir.fullname" . }}-alertmanager-headless.{{ .Release.Namespace }}.svc.{{ .Values.global.clusterDomain }}/alertmanager,http://monitoring-prometheus-alertmanager.{{ .Release.Namespace }}.svc.{{ .Values.global.clusterDomain }}:9093
         enable_api: true
         rule_path: /rules
         query_frontend:
@@ -427,9 +395,6 @@ mimir:
           {{- end }}
 
     structuredConfig:
-      alertmanager:
-        sharding_ring:
-          replication_factor: 1
       limits:
         max_global_series_per_user: 12000000
         max_label_names_per_series: 40
@@ -443,66 +408,7 @@ mimir:
             access_key_id: ${S3_ACCESS_KEY}
             secret_access_key: ${S3_SECRET_KEY}
   alertmanager:
-    enabled: true
-    replicas: 1
-    persistentVolume:
-      enabled: false
-    resources:
-      requests: {cpu: 10m, memory: 32Mi}
-      limits: {memory: 256Mi}
-    fallbackConfig: |
-      global:
-        resolve_timeout: 5m
-      receivers:
-        - name: "null"
-      route:
-        group_by: [cluster, namespace, alertname]
-        group_wait: 30s
-        group_interval: 5m
-        repeat_interval: 4h
-        receiver: "null"
-        routes:
-          # Ruta 3: Silenciar InfoInhibitor y Watchdog
-          - receiver: "null"
-            matchers:
-              - alertname =~ "InfoInhibitor|Watchdog"
-
-      inhibit_rules:
-        - equal:
-            # for alerts with equal 'cluster, namespace, alertname' labels
-            - "cluster"
-            - "namespace"
-            - "alertname"
-          source_matchers:
-            # if one has 'severity' label equal to 'critical'
-            - "severity = critical"
-          target_matchers:
-            # and the other has 'warning' or 'info'
-            - "severity =~ warning|info"
-        # then mute the other one (with severity 'warning' or 'info')
-        - equal:
-            # for alerts with equal 'cluster, namespace, alertname' labels
-            - "cluster"
-            - "namespace"
-            - "alertname"
-          source_matchers:
-            # if one has 'severity' label equal to 'warning'
-            - "severity = warning"
-          target_matchers:
-            # and the other has 'info'
-            - "severity = info"
-        # then mute the other one (with severity 'info')
-        - equal:
-            # for alerts with equal 'cluster, namespace' labels
-            - "cluster"
-            - "namespace"
-          source_matchers:
-            # if one has 'alertname' label equal to 'InfoInhibitor'
-            - "alertname = InfoInhibitor"
-          target_matchers:
-            # and the other has 'info'
-            - "severity = info"
-            # then mute the other one (with severity 'info')
+    enabled: false
   compactor:
     persistentVolume:
       size: 5Gi
@@ -637,6 +543,7 @@ prometheus:
     enabled: false
   defaultRules:
     rules:
+      alertmanager: false
       etcd: false
       kubeProxy: false
       kubeApiserverAvailability: false
@@ -724,31 +631,7 @@ prometheus:
       collectors:
         enabled: '[defaults],memory,container'
   alertmanager:
-    enabled: true
-    alertmanagerSpec:
-      resources:
-        requests: {cpu: 10m, memory: 32Mi}
-        limits: {memory: 256Mi}
-    config:
-      global:
-        resolve_timeout: 5m
-      receivers:
-      - name: "null"
-      route:
-        receiver: "null"
-        group_by:
-        - alertname
-        - cluster
-        - namespace
-        - service
-        group_wait: 30s
-        group_interval: 5m
-        repeat_interval: 1h
-        routes:
-        - receiver: "null"
-          matchers:
-          - alertname=~"Watchdog|InfoInhibitor"
-          continue: false
+    enabled: false
   grafana:
     enabled: false
     forceDeployDashboards: true
@@ -832,17 +715,6 @@ prometheus:
       scrapeConfigSelectorNilUsesHelmValues: false
       scrapeConfigNamespaceSelector:
         <<: *matchLabels
-
-# Al activarlo (global.monitoring.grafana-dev): Secret grafana-dev-secrets (admin-user / admin-password).
-grafana-dev:
-  fullnameOverride: grafana-dev
-  image:
-    tag: 13.2.4-distroless
-  persistence:
-    enabled: true
-  admin:
-    existingSecret: grafana-dev-secrets
-    passwordKey: admin-password
 
 # cortex-tenant: solo para clientes de la ingesta con metricasPorCortexTenant (tenant <cliente>-<cluster>).
 tenant:

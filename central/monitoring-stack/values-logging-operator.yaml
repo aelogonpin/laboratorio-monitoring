@@ -1,8 +1,6 @@
 global:
   monitoring:
-    alertmanager: false
     grafana: false
-    grafana-dev: false
     oncall: false
     mimir: false
     tenant: false

@@ -2,6 +2,14 @@
 
 This file documents all notable changes to the monitoring-stack Helm Chart. The release numbering uses [semantic versioning](http://semver.org).
 
+## Sin publicar (rama monitorizacion-mtls)
+
+- Fuera `grafana-dev` (dependencia, `global.monitoring.grafana-dev` y sus values): sin entornos de desarrollo.
+- Fuera el Alertmanager: el de kube-prometheus-stack (`alertmanager.enabled: false` y sus reglas por defecto), el
+  componente `alertmanager` de Mimir (y su `alertmanager_storage` y el bucket `mimirAlertmanager`), el
+  `alertmanager_url` de los rulers de Mimir y Loki, el contact point `alertmanagerExternal` de Grafana y
+  `global.monitoring.alertmanager`. Las alertas (las de la ingesta incluidas) se evalúan igual pero no se notifican.
+
 ## 3.0.0 Breaking Change
 
 - [Ingesta] **La CA de cada cliente la crea el central.** `templates/ingesta/pki.yaml` crea, por cliente, su CA
