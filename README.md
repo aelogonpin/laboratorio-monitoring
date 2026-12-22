@@ -4,6 +4,9 @@ Solo el **lado cliente** de la ingesta mTLS: lo que necesita un clúster cliente
 y enviar métricas y logs al monitoring central. El central (chart `monitoring-stack`, Vault, alta de clientes) está
 en la rama `monitorizacion-mtls`; Argo CD y la infraestructura del laboratorio, en `main`.
 
+Paso a paso para dar de alta un cliente (Vault, central y este lado, con los casos de uso): `GUIA-ALTA-CLIENTE.md`
+de la rama `monitorizacion-mtls`.
+
 ## Cómo funciona (visto desde el cliente)
 
 1. El central crea la CA y el certificado de este cliente, los renueva y los deja en Vault
