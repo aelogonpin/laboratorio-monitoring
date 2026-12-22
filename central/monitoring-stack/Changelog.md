@@ -4,6 +4,8 @@ This file documents all notable changes to the monitoring-stack Helm Chart. The 
 
 ## Sin publicar (rama monitorizacion-mtls)
 
+- Un solo values: lo de `central/values-laboratorio.yaml` pasa a `values.yaml` (y el S3 y la StorageClass de Loki a
+  `values-logging.yaml`); el fichero desaparece y las releases se instalan sin `-f` extra.
 - Fuera `grafana-dev` (dependencia, `global.monitoring.grafana-dev` y sus values): sin entornos de desarrollo.
 - Fuera el Alertmanager: el de kube-prometheus-stack (`alertmanager.enabled: false` y sus reglas por defecto), el
   componente `alertmanager` de Mimir (y su `alertmanager_storage` y el bucket `mimirAlertmanager`), el

@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "monitoring-stack",
-  "description": "Comprueba que el values del entorno trae lo obligatorio según lo que se active.",
+  "description": "Comprueba que el values trae lo obligatorio según lo que se active.",
   "type": "object",
   "definitions": {
     "texto": {

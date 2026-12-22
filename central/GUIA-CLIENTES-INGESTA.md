@@ -26,7 +26,7 @@ CENTRAL (cert-manager + ESO)                         VAULT (KV ingesta/)        
 
 | Pieza | Dónde | Quién la crea |
 |---|---|---|
-| El cliente: nombre, IPs, duración del certificado | `ingesta.clientes` del values del entorno (`values-laboratorio.yaml`) | Tú, editando el YAML |
+| El cliente: nombre, IPs, duración del certificado | `ingesta.clientes` de `central/monitoring-stack/values.yaml` | Tú, editando el YAML |
 | Su CA, su certificado, el PushSecret, el listener, la política, la ruta y las alertas | Namespace `monitoring` del central | El chart `monitoring-stack`, a partir del values |
 | Su entrada en Vault: política (leer solo `clientes/<cliente>` y `servidor`) y AppRole | Vault | La entidad que administra Vault (fuera de este repo) |
 | `global.appName`, la URL de Vault y el AppRole | Values del chart `cliente/ingesta-mtls` del cliente (rama `cliente-mtls`) | El repo de despliegue del cliente |
@@ -64,7 +64,7 @@ El AppRole del central ya existe y puede escribir en `clientes/*` y `servidor`: 
 
 ### 1.2 En el central: el cliente en el values
 
-En `central/values-laboratorio.yaml`:
+En `central/monitoring-stack/values.yaml`:
 
 ```yaml
 ingesta:
@@ -83,7 +83,7 @@ Opcionales: `tenant` (si no es el nombre), `senales: [logs]` o `[metricas]` (por
 ```bash
 git commit -am "ingesta: alta de cliente-b" && git push
 # y aplicar el release monitoring (README de la raíz):
-helm upgrade --install monitoring central/monitoring-stack -n monitoring -f central/monitoring-stack/values.yaml -f central/values-laboratorio.yaml
+helm upgrade --install monitoring central/monitoring-stack -n monitoring -f central/monitoring-stack/values.yaml
 ```
 
 ### 1.3 Comprobar el central

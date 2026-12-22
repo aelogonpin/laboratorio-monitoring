@@ -21,7 +21,7 @@ El lado cliente está en la rama `cliente-mtls`; Argo CD, la infraestructura del
 | Ruta | Qué es |
 |---|---|
 | `central/monitoring-stack/` | Chart 3.0.0: Mimir, Loki, kube-prometheus-stack, logging-operator y `templates/ingesta/` (PKI por cliente, PushSecret, Envoy, protección de las CAs, alertas) |
-| `central/values-laboratorio.yaml` | Values del laboratorio, con la lista de clientes (`ingesta.clientes`) |
+| `central/monitoring-stack/values.yaml` | El único values: el del laboratorio, con la lista de clientes (`ingesta.clientes`) y `grafanaClusters` |
 | `central/vault/almacen.yaml` | ClusterSecretStore `vault` del central (usa el AppRole `central`) |
 | `central/GUIA-CLIENTES-INGESTA.md` | Alta, renovación, cambio de CA, baja y alertas de un cliente |
 | `central/monitoring-stack/doc/ingesta-mtls.md` | Diseño de la ingesta mTLS |
@@ -41,13 +41,16 @@ espera el `secret_id` de su AppRole en el Secret `external-secrets/vault-approle
 helm dependency build central/monitoring-stack
 kubectl apply -f central/vault/almacen.yaml
 helm upgrade --install monitoring central/monitoring-stack -n monitoring --create-namespace \
-  -f central/monitoring-stack/values.yaml -f central/values-laboratorio.yaml
+  -f central/monitoring-stack/values.yaml
 helm upgrade --install logging central/monitoring-stack -n logging --create-namespace \
-  -f central/monitoring-stack/values-logging.yaml -f central/values-laboratorio.yaml
+  -f central/monitoring-stack/values-logging.yaml
 helm upgrade --install logging-operator central/monitoring-stack -n logging \
-  -f central/monitoring-stack/values-logging-operator.yaml -f central/values-laboratorio.yaml \
+  -f central/monitoring-stack/values-logging-operator.yaml \
   --set operator.logging.controlNamespace=logging
 ```
+
+Todo se configura en `central/monitoring-stack/values.yaml`. Helm lo carga siempre como base, así que las releases
+`logging` y `logging-operator` también lo leen; sus ficheros solo encienden su pieza (y Loki lleva ahí su S3).
 
 El cliente se instala desde la rama `cliente-mtls` (su README).
 

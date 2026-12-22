@@ -13,14 +13,14 @@ aparte de cada entorno, y `values.schema.json` comprueba que estén.
 | Ruta | Qué es |
 |---|---|
 | `Chart.yaml` | Dependencias: logging-operator, loki, mimir, kube-prometheus-stack, cortex-tenant |
-| `values.yaml` | Release `monitoring` (valores comunes, sin entorno) |
-| `values-logging.yaml` | Release `logging` (Loki) |
-| `values-logging-operator.yaml` | Release del logging-operator |
-| `values.schema.json` | Lo obligatorio de cada entorno según lo que se active |
+| `values.yaml` | El único values (laboratorio). Base de las tres releases; la `monitoring` lo usa tal cual |
+| `values-logging.yaml` | Release `logging`: enciende Loki y lleva su configuración (S3 incluido) |
+| `values-logging-operator.yaml` | Release del logging-operator: lo enciende y apaga lo demás |
+| `values.schema.json` | Lo obligatorio según lo que se active |
 | `templates/ingesta/` | Entrada mTLS de clientes ([doc/ingesta-mtls.md](./doc/ingesta-mtls.md)) |
 | `doc/ingesta-mtls.md` | Cómo funciona la ingesta mTLS |
 
-### Values de un entorno
+### Qué rellenar en `values.yaml`
 
 ```yaml
 global:
@@ -84,5 +84,6 @@ A mano: `curl -H 'X-Scope-OrgID: k0s-central|cliente-a' http://localhost:8080/pr
 La NetworkPolicy de la ingesta cierra los namespaces `monitoring` y `logging`: la Grafana externa, si está en este
 clúster, entra solo si su namespace está en `ingesta.politicaRed.namespaces.<ns>.permitidos`.
 
-Cada release usa el values del chart (`values.yaml`, `values-logging.yaml` o `values-logging-operator.yaml`) más el del entorno.
+No hay values de entorno aparte: Helm carga `values.yaml` como base en las tres releases y `values-logging.yaml` o
+`values-logging-operator.yaml` solo cambian lo de su release.
 Las flags `global.monitoring.*` / `global.logging.*` activan cada pieza. `charts/` y `Chart.lock` no se versionan.

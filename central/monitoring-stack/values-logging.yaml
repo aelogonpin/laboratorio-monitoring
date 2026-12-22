@@ -41,8 +41,12 @@ loki:
         ruler: loki-ruler
         admin: loki-admin
       type: s3
-      # endpoint, region, s3ForcePathStyle e insecure: en el values del entorno.
+      # SeaweedFS del laboratorio
       s3:
+        endpoint: seaweedfs-all-in-one.seaweedfs.svc.cluster.local:8333
+        region: us-east-1
+        s3ForcePathStyle: true
+        insecure: true
         accessKeyId: ${S3_ACCESS_KEY}
         secretAccessKey: ${S3_SECRET_KEY}
     limits_config:
@@ -94,6 +98,7 @@ loki:
       limits: {memory: 1Gi}
     persistence:
       size: 2Gi
+      storageClass: local-path
       # false: si no, borrar o escalar el StatefulSet borra sus PVC.
       enableStatefulSetAutoDeletePVC: false
     extraArgs:
@@ -119,6 +124,7 @@ loki:
     <<: *loki-config
     persistence:
       size: 5Gi
+      storageClass: local-path
       enableStatefulSetAutoDeletePVC: false
   read:
     <<: *loki-config

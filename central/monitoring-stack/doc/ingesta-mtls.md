@@ -35,7 +35,7 @@ Cliente (Prometheus / Fluentd)                         Central
 | `templates/ingesta/alertas.yaml` | Alertas: política no aplicada, CA que falta, entrega que falla, certificado sin renovar, cliente sin datos |
 | `templates/ingesta/_helpers.tpl` | Lee y valida los clientes de `ingesta.clientes` |
 | `values.yaml` → `ingesta:` | Gateway, destinos, política de red y alertas (comunes a todos) |
-| values del entorno → `ingesta.dominio` y `ingesta.clientes` | El dominio y **un elemento por cliente**: es lo único que se toca para dar de alta o de baja |
+| `values.yaml` → `ingesta.dominio` y `ingesta.clientes` | El dominio y **un elemento por cliente**: es lo único que se toca para dar de alta o de baja |
 
 ## Objetos que se crean
 
@@ -72,7 +72,7 @@ Gateway la permite por listener con `ClientTrafficPolicy` + `sectionName`.
 
 ## Un cliente
 
-En el values del entorno:
+En `values.yaml`:
 
 ```yaml
 ingesta:
