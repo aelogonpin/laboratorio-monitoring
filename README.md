@@ -22,6 +22,7 @@ El lado cliente está en la rama `cliente-mtls`; Argo CD, la infraestructura del
 |---|---|
 | `central/monitoring-stack/` | Chart 3.0.0: Mimir, Loki, kube-prometheus-stack, logging-operator y `templates/ingesta/` (PKI por cliente, PushSecret, Envoy, protección de las CAs, alertas) |
 | `central/monitoring-stack/values.yaml` | El único values: el del laboratorio, con la lista de clientes (`ingesta.clientes`) y `grafanaClusters` |
+| `GUIA-ALTA-CLIENTE.md` | **Empieza aquí**: alta de un cliente paso a paso (Vault, central, red, cliente y casos de uso) |
 | `central/GUIA-CLIENTES-INGESTA.md` | Alta, renovación, cambio de CA, baja y alertas de un cliente |
 | `central/monitoring-stack/doc/ingesta-mtls.md` | Diseño de la ingesta mTLS |
 
