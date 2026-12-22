@@ -7,7 +7,7 @@ namespace que envía (Prometheus, Fluentd):
 Origen (ingesta.origen):
   vault  -> ExternalSecret de External Secrets desde un ClusterSecretStore: el que crea este
             chart con el AppRole del cliente (ingesta.vault.almacen.crear) o uno que ya exista (almacen.nombre)
-  manual -> no se crea nada: los Secrets se crean a mano (laboratorio sin Vault, ver GUIA-CLIENTES-INGESTA.md)
+  manual -> no se crea nada: los Secrets se crean a mano (laboratorio sin Vault, ver central/GUIA-CLIENTES-INGESTA.md, rama monitorizacion-mtls)
 Cuando el central renueva el certificado, el ExternalSecret lo trae en su siguiente vuelta (refreshInterval);
 Prometheus lo lee solo y Reloader reinicia Fluentd.
 */ -}}

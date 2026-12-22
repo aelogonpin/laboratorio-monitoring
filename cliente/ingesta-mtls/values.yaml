@@ -9,7 +9,7 @@ global:
 
 ingesta:
   enabled: true
-  # De dónde salen los Secrets: vault (ExternalSecret) o manual (se crean a mano, ver GUIA-CLIENTES-INGESTA.md)
+  # De dónde salen los Secrets: vault (ExternalSecret) o manual (se crean a mano, ver central/GUIA-CLIENTES-INGESTA.md, rama monitorizacion-mtls)
   origen: vault
   secretName: ingesta-mtls
   namespaces: [monitoring, logging]   # Prometheus y Fluentd

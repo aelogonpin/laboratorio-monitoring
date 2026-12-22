@@ -18,7 +18,7 @@ helm upgrade --install ingesta-mtls cliente/ingesta-mtls -n external-secrets -f 
 kubectl get externalsecret -A          # tras el alta en el central: SecretSynced
 ```
 
-Después, Prometheus y logging-operator con `cliente/valores/` (en Prometheus, `--set ingesta.nombre=cliente-b`).
+Después, Prometheus y logging-operator con `cliente/valores/` (README de la raíz) (en Prometheus, `--set ingesta.nombre=cliente-b`).
 
-Hasta el alta en el central (`central/GUIA-CLIENTES-INGESTA.md`) los ExternalSecret dan error (no hay nada en Vault)
+Hasta el alta en el central (`central/GUIA-CLIENTES-INGESTA.md` de la rama `monitorizacion-mtls`) los ExternalSecret dan error (no hay nada en Vault)
 y Prometheus y Fluentd esperan al Secret.

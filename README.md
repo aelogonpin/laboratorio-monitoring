@@ -1,56 +1,38 @@
-# laboratorio-monitoring · rama `monitorizacion-mtls`
+# laboratorio-monitoring · rama `cliente-mtls`
 
-Solo la **monitorización y su ingesta mTLS**: el chart del central y lo que necesita un cliente para enviar.
-Sin Argo CD, sin infraestructura del laboratorio y sin aplicaciones de demo: eso está en `main`.
+Solo el **lado cliente** de la ingesta mTLS: lo que necesita un clúster cliente para recoger su certificado de Vault
+y enviar métricas y logs al monitoring central. El central (chart `monitoring-stack`, Vault, alta de clientes) está
+en la rama `monitorizacion-mtls`; Argo CD y la infraestructura del laboratorio, en `main`.
 
-## Cómo funciona
+## Cómo funciona (visto desde el cliente)
 
-1. **El central genera**: cert-manager crea, por cliente, una CA (`ca-<cliente>`) y su certificado
-   (`cliente-<cliente>`, 90 días, se renueva solo).
-2. **El central entrega**: un PushSecret (External Secrets) sube `tls.crt` y `tls.key` a Vault, en
-   `ingesta/clientes/<cliente>`, y la CA del servidor a `ingesta/servidor`. El AppRole del central puede escribir en
-   todos los clientes.
-3. **El cliente recoge**: un ExternalSecret con el AppRole del cliente (que solo puede leer **lo suyo**) crea los
-   Secrets `ingesta-mtls` e `ingesta-ca-servidor` en `monitoring` y `logging`. El cliente no sube nada.
-4. **El cliente envía**: Prometheus (`remote_write`) y Fluentd (Loki) se autentican con ese certificado contra el
-   Envoy del central, que solo acepta la CA de ese cliente en su listener y le fija el tenant (`X-Scope-OrgID`).
+1. El central crea la CA y el certificado de este cliente, los renueva y los deja en Vault
+   (`ingesta/clientes/<cliente>`), con la CA de su servidor en `ingesta/servidor`. **El cliente no crea ni sube nada.**
+2. El chart `cliente/ingesta-mtls` entra en Vault con el AppRole del cliente (solo puede **leer** lo suyo) y crea
+   con ExternalSecrets los Secrets `ingesta-mtls` (`tls.crt`, `tls.key`) e `ingesta-ca-servidor` (`ca.crt`) en
+   `monitoring` y `logging`.
+3. Prometheus (`remote_write`) y Fluentd (Loki) envían a `https://<cliente>.ingest.<dominio>` con ese certificado.
+   El central pone el tenant (`X-Scope-OrgID`) a partir del certificado: el cliente no lo manda.
+4. Cuando el central renueva, el ExternalSecret trae el certificado nuevo; Prometheus lo relee solo y Reloader
+   reinicia Fluentd.
 
 ## Contenido
 
 | Ruta | Qué es |
 |---|---|
-| `central/monitoring-stack/` | Chart 3.0.0: Mimir, Loki, Grafana, kube-prometheus-stack, logging-operator y `templates/ingesta/` (PKI por cliente, PushSecret, Envoy, protección de las CAs, alertas) |
-| `central/values-laboratorio.yaml` | Values del laboratorio, con la lista de clientes (`ingesta.clientes`) |
-| `central/vault/` | Configuración de Vault (KV, políticas, AppRoles) y ClusterSecretStore `vault` del central |
-| `central/GUIA-CLIENTES-INGESTA.md` | Alta, renovación, cambio de CA, baja y alertas de un cliente |
-| `central/monitoring-stack/doc/ingesta-mtls.md` | Diseño de la ingesta mTLS |
-| `cliente/ingesta-mtls/` | Chart del cliente: ClusterSecretStore y ExternalSecrets |
-| `cliente/valores/` | Values de kube-prometheus-stack y logging-operator del cliente, enviando por mTLS |
-| `cliente/cliente-demo/`, `cliente/cliente-b/` | Values y Secrets de cada cliente del laboratorio |
+| `cliente/ingesta-mtls/` | Chart: ClusterSecretStore `ingesta-vault` y ExternalSecrets |
+| `cliente/valores/kube-prometheus-stack.yaml` | Prometheus del cliente con `remote_write` por mTLS |
+| `cliente/valores/logging-operator.yaml` | Fluent Bit + Fluentd hacia Loki por mTLS |
+| `cliente/cliente-demo/`, `cliente/cliente-b/` | Values (nombre, Vault, `roleId`) y Secrets de cada cliente del laboratorio |
 
-## Requisitos (no están en esta rama)
+## Requisitos en el clúster (no están en esta rama)
 
-- **Central**: StorageClass, almacenamiento S3 (SeaweedFS), Kafka, PostgreSQL de Grafana, Envoy Gateway con el
-  Gateway `principal`, cert-manager, External Secrets y Vault.
-- **Cliente**: External Secrets y Reloader (y cert-manager para el webhook de kube-prometheus-stack).
+- External Secrets Operator (CRDs `external-secrets.io/v1`) y Reloader.
+- cert-manager, solo para el webhook de admisión de kube-prometheus-stack.
+- Una StorageClass para el buffer de Fluentd.
+- Que el central haya dado de alta al cliente (su certificado en Vault y su AppRole).
 
-## Instalación con Helm
-
-Central:
-
-```bash
-helm dependency build central/monitoring-stack
-kubectl apply -f central/vault/
-helm upgrade --install monitoring central/monitoring-stack -n monitoring --create-namespace \
-  -f central/monitoring-stack/values.yaml -f central/values-laboratorio.yaml
-helm upgrade --install logging central/monitoring-stack -n logging --create-namespace \
-  -f central/monitoring-stack/values-logging.yaml -f central/values-laboratorio.yaml
-helm upgrade --install logging-operator central/monitoring-stack -n logging \
-  -f central/monitoring-stack/values-logging-operator.yaml -f central/values-laboratorio.yaml \
-  --set operator.logging.controlNamespace=logging
-```
-
-Cliente (ejemplo `cliente-demo`):
+## Instalación (ejemplo `cliente-demo`)
 
 ```bash
 kubectl apply -f cliente/cliente-demo/secretos.yaml
@@ -61,5 +43,23 @@ helm upgrade --install operator oci://ghcr.io/kube-logging/helm-charts/logging-o
   -f cliente/valores/logging-operator.yaml
 ```
 
-Los Secrets de este repo son del laboratorio (Vault de pruebas en memoria). En producción, las credenciales de
-Vault las da quien gestiona Vault y no van en Git.
+Por cliente solo cambian `global.appName`, `ingesta.vault.server` y `ingesta.vault.appRole.roleId` (su
+`values.yaml`), el `secret-id` de su AppRole y `clusterName` (su `secretos.yaml`).
+
+## Comprobar
+
+```bash
+kubectl get clustersecretstore ingesta-vault           # Valid, Ready
+kubectl get externalsecret -A                          # ingesta-mtls e ingesta-ca-servidor: SecretSynced
+kubectl -n monitoring get secret ingesta-mtls -o jsonpath='{.data.tls\.crt}' | base64 -d \
+  | openssl x509 -noout -subject -issuer -enddate      # CN=<cliente>, issuer CN=ingesta-ca-<cliente>
+```
+
+- Hasta que el ExternalSecret trae el certificado (`refreshInterval`: 1 h por defecto, 5 min en el lab), Prometheus
+  espera y Fluentd no se crea. Para no esperar:
+  `kubectl -n monitoring annotate externalsecret ingesta-mtls force-sync=$(date +%s) --overwrite` (y en `logging`).
+- **Si Fluentd no aparece** con el Secret ya creado: `kubectl -n logging rollout restart deploy/operator` (el
+  logging-operator deja de reintentar cuando su Output falló por un Secret que no existía).
+
+Los Secrets de este repo son del laboratorio (Vault de pruebas en memoria). En producción, el `secret-id` lo da quien
+gestiona Vault y no va en Git.
