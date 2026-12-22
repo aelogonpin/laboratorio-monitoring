@@ -27,9 +27,9 @@ CENTRAL (cert-manager + ESO)                         VAULT (KV ingesta/)        
 | Pieza | Dónde | Quién la crea |
 |---|---|---|
 | El cliente: nombre, IPs, duración del certificado | `ingesta.clientes` del values del entorno (`values-laboratorio.yaml`) | Tú, editando el YAML |
-| Su CA, su certificado, el PushSecret, el listener, la política, la ruta y las alertas | Namespace `monitoring` del central | Argo CD, a partir del values |
-| Su entrada en Vault: política (leer solo `clientes/<cliente>` y `servidor`) y AppRole | Vault | El equipo de Vault (en el lab, `central/infra/vault-config/`) |
-| `global.appName`, la URL de Vault y el AppRole | Application `herramientas-cliente` del cliente | El repo de despliegue del cliente |
+| Su CA, su certificado, el PushSecret, el listener, la política, la ruta y las alertas | Namespace `monitoring` del central | El chart `monitoring-stack`, a partir del values |
+| Su entrada en Vault: política (leer solo `clientes/<cliente>` y `servidor`) y AppRole | Vault | El equipo de Vault (en el lab, `central/vault/`) |
+| `global.appName`, la URL de Vault y el AppRole | Values del chart `cliente/ingesta-mtls` del cliente | El repo de despliegue del cliente |
 
 **Lo que hay que tener presente:**
 - **La clave privada del cliente se genera en el central** y viaja por Vault, cifrada y auditada. Por eso la política
@@ -61,12 +61,12 @@ una credencial: nunca en Git en producción).
 El AppRole del central ya existe y puede escribir en `clientes/*` y `servidor`: no se toca en cada alta.
 
 **En el laboratorio** lo hace el CronJob `vault-config` (cada 2 min): añade el cliente a `clientes` en
-`central/infra/vault-config/configuracion.yaml` y sus `cliente-b-role-id` / `cliente-b-secret-id` (dos UUID nuevos) a
-`central/infra/vault-config/secretos.yaml`.
+`central/vault/configuracion.yaml` y sus `cliente-b-role-id` / `cliente-b-secret-id` (dos UUID nuevos) a
+`central/vault/secretos.yaml`.
 
 ### 1.2 En el central: el cliente en el values
 
-En `central/monitoring-laboratorio/values-laboratorio.yaml`:
+En `central/values-laboratorio.yaml`:
 
 ```yaml
 ingesta:
@@ -82,6 +82,8 @@ Opcionales: `tenant` (si no es el nombre), `senales: [logs]` o `[metricas]` (por
 
 ```bash
 git commit -am "ingesta: alta de cliente-b" && git push
+# y aplicar el release monitoring (README de la raíz):
+helm upgrade --install monitoring central/monitoring-stack -n monitoring -f central/monitoring-stack/values.yaml -f central/values-laboratorio.yaml
 ```
 
 ### 1.3 Comprobar el central
@@ -111,20 +113,24 @@ kubectl -n vault exec vault-0 -- vault kv get -address=http://127.0.0.1:8200 -fo
   | python3 -c 'import sys,json; print(sorted(json.load(sys.stdin)["data"]["data"]))'      # ['tls.crt', 'tls.key']
 ```
 
-### 1.4 En el cliente: su Application
+### 1.4 En el cliente: sus values
 
-En la Application `herramientas-cliente` de su repo de despliegue (ejemplo:
-`cliente/cliente-demo-k8s/aplicaciones-cliente-demo/herramientas-cliente.yaml`):
+En los values del chart `cliente/ingesta-mtls` (ejemplo: `cliente/cliente-demo/values.yaml`):
 
 ```yaml
-valuesObject:
-  global:
-    appName: cliente-b
-  ingesta:
-    vault:
-      server: https://vault.<dominio>
-      appRole: {roleId: <role_id de cliente-b>}
+global:
+  appName: cliente-b
+ingesta:
+  vault:
+    server: https://vault.<dominio>
+    appRole: {roleId: <role_id de cliente-b>}
 ```
+
+```bash
+helm upgrade --install ingesta-mtls cliente/ingesta-mtls -n external-secrets -f cliente/cliente-b/values.yaml
+```
+
+Prometheus y Fluentd del cliente usan los Secrets con `cliente/valores/` (en Prometheus, `ingesta.nombre: cliente-b`).
 
 Y el `secret_id` en el Secret `external-secrets/vault-approle` (clave `secret-id`). Si el clúster ya tiene un
 ClusterSecretStore hacia Vault con ese acceso, en vez de lo anterior:
@@ -230,7 +236,7 @@ desde sus IPs. Por eso se hace seguido y no se deja a medias.
 
 ## 4. Baja de un cliente
 
-1. **Quitarlo del values** (y de `grafanaClusters`), commit y push. Argo CD borra su listener, ClientTrafficPolicy,
+1. **Quitarlo del values** (y de `grafanaClusters`), commit, push y `helm upgrade` del release `monitoring`, que borra su listener, ClientTrafficPolicy,
    HTTPRoute, SecurityPolicy, sus Certificate y su PushSecret, que **borra su entrada de Vault**
    (`deletionPolicy: Delete`).
 

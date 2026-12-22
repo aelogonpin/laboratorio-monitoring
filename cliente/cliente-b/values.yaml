@@ -1,0 +1,10 @@
+# Values de cliente-b para el chart cliente/ingesta-mtls (laboratorio).
+global:
+  appName: cliente-b                         # = CLUSTER_NAME de monitoring-secrets
+ingesta:
+  vault:
+    # Vault del laboratorio (en el central). AppRole de cliente-b: solo lee su certificado y la CA de servidor
+    server: http://vault.10.99.90.58.nip.io
+    appRole: {roleId: aedb82ec-6ad2-4d8b-94c6-f4e7fe00ad29}
+    # Laboratorio: 5 min para ver llegar las renovaciones (el chart trae 1h)
+    refreshInterval: 5m

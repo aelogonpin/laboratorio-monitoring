@@ -1,0 +1,5 @@
+apiVersion: v2
+name: ingesta-mtls
+description: Ingesta mTLS, lado cliente. Trae de Vault (External Secrets) el certificado que el central crea y renueva para este cliente y la CA del servidor del central.
+type: application
+version: 1.0.0

@@ -1,30 +1,65 @@
-# laboratorio-monitoring
+# laboratorio-monitoring · rama `monitorizacion-mtls`
 
-Laboratorio de un stack central de monitorización (Grafana, Mimir, Loki, kube-prometheus-stack, logging-operator)
-con **ingesta mTLS por cliente** y multitenancy: cada clúster cliente envía sus métricas y logs al central con su
-propio certificado, y el central fija su tenant. **El central es el dueño de los certificados**: crea la CA y el
-certificado de cada cliente, los renueva y los deja en Vault; cada cliente los trae con External Secrets. El central
-nunca entra en los clientes.
+Solo la **monitorización y su ingesta mTLS**: el chart del central y lo que necesita un cliente para enviar.
+Sin Argo CD, sin infraestructura del laboratorio y sin aplicaciones de demo: eso está en `main`.
 
-Tres clústeres k0s de un nodo; sus Argo CD leen este repo (público, sin credenciales).
+## Cómo funciona
 
-| Carpeta | Qué es | Dónde |
-|---|---|---|
-| `central/monitoring-stack/` | Chart monitoring-stack 3.0.0 (umbrella de charts oficiales + `templates/ingesta/`). Diseño de la ingesta: [doc/ingesta-mtls.md](central/monitoring-stack/doc/ingesta-mtls.md) | `k0s-central`, Applications `monitoring`, `logging` y `logging-operator` |
-| `central/monitoring-laboratorio/` | Values del laboratorio, chart de Kafka, Applications de Argo CD y **[GUIA-MONTAJE.md](central/monitoring-laboratorio/GUIA-MONTAJE.md)** | `k0s-central` |
-| `central/GUIA-CLIENTES-INGESTA.md` | Guía de alta, renovación, cambio de CA y baja de clientes, paso a paso | Tu equipo |
-| `central/infra/` | Base del central como Applications de Argo CD (`aplicaciones/`): local-path, MetalLB, Envoy Gateway, cert-manager, CNPG, SeaweedFS, External Secrets, el Vault del laboratorio y sus Secrets. `cloud-init.yaml` para las VMs | `k0s-central` |
-| `central/raiz.yaml` | Aplicación raíz del central, por olas | `k0s-central`, `kubectl apply` una vez |
-| `cliente/herramientas-cliente/` | Chart que crea las Applications de cada cliente (cert-manager, Reloader, External Secrets, Prometheus, logging-operator) y trae de Vault su certificado de la ingesta | Clientes |
-| `cliente/cliente-demo-k8s/`, `cliente/cliente-b-k8s/` | `raiz.yaml` y las Applications de cada cliente | `k0s-cliente`, `k0s-cliente-b` |
-| `doc/` | Notas y decisiones pendientes (p. ej. [opciones de WAF/OWASP](doc/opciones-waf-owasp.md)) | — |
+1. **El central genera**: cert-manager crea, por cliente, una CA (`ca-<cliente>`) y su certificado
+   (`cliente-<cliente>`, 90 días, se renueva solo).
+2. **El central entrega**: un PushSecret (External Secrets) sube `tls.crt` y `tls.key` a Vault, en
+   `ingesta/clientes/<cliente>`, y la CA del servidor a `ingesta/servidor`. El AppRole del central puede escribir en
+   todos los clientes.
+3. **El cliente recoge**: un ExternalSecret con el AppRole del cliente (que solo puede leer **lo suyo**) crea los
+   Secrets `ingesta-mtls` e `ingesta-ca-servidor` en `monitoring` y `logging`. El cliente no sube nada.
+4. **El cliente envía**: Prometheus (`remote_write`) y Fluentd (Loki) se autentican con ese certificado contra el
+   Envoy del central, que solo acepta la CA de ese cliente en su listener y le fija el tenant (`X-Scope-OrgID`).
 
-| Nodo | IP | kubeconfig | Papel |
-|---|---|---|---|
-| `k0s-central` | 10.99.90.58 | `~/.kube/k0s-central.yaml` | Monitorización central, Vault del laboratorio |
-| `k0s-cliente` | 10.99.90.218 | `~/.kube/k0s-cliente.yaml` | Cliente `cliente-demo` |
-| `k0s-cliente-b` | 10.99.90.254 | `~/.kube/k0s-cliente-b.yaml` | Cliente `cliente-b` |
+## Contenido
 
-Los Secrets del laboratorio van **en claro** (valores aleatorios que solo valen aquí, también los del Vault de
-pruebas). **Nunca** van aquí credenciales de verdad (tokens de GitHub, nube, producción), claves privadas ni
-kubeconfigs. Los certificados de los clientes no están en el repo: los crea el central y viajan por Vault.
+| Ruta | Qué es |
+|---|---|
+| `central/monitoring-stack/` | Chart 3.0.0: Mimir, Loki, Grafana, kube-prometheus-stack, logging-operator y `templates/ingesta/` (PKI por cliente, PushSecret, Envoy, protección de las CAs, alertas) |
+| `central/values-laboratorio.yaml` | Values del laboratorio, con la lista de clientes (`ingesta.clientes`) |
+| `central/vault/` | Configuración de Vault (KV, políticas, AppRoles) y ClusterSecretStore `vault` del central |
+| `central/GUIA-CLIENTES-INGESTA.md` | Alta, renovación, cambio de CA, baja y alertas de un cliente |
+| `central/monitoring-stack/doc/ingesta-mtls.md` | Diseño de la ingesta mTLS |
+| `cliente/ingesta-mtls/` | Chart del cliente: ClusterSecretStore y ExternalSecrets |
+| `cliente/valores/` | Values de kube-prometheus-stack y logging-operator del cliente, enviando por mTLS |
+| `cliente/cliente-demo/`, `cliente/cliente-b/` | Values y Secrets de cada cliente del laboratorio |
+
+## Requisitos (no están en esta rama)
+
+- **Central**: StorageClass, almacenamiento S3 (SeaweedFS), Kafka, PostgreSQL de Grafana, Envoy Gateway con el
+  Gateway `principal`, cert-manager, External Secrets y Vault.
+- **Cliente**: External Secrets y Reloader (y cert-manager para el webhook de kube-prometheus-stack).
+
+## Instalación con Helm
+
+Central:
+
+```bash
+helm dependency build central/monitoring-stack
+kubectl apply -f central/vault/
+helm upgrade --install monitoring central/monitoring-stack -n monitoring --create-namespace \
+  -f central/monitoring-stack/values.yaml -f central/values-laboratorio.yaml
+helm upgrade --install logging central/monitoring-stack -n logging --create-namespace \
+  -f central/monitoring-stack/values-logging.yaml -f central/values-laboratorio.yaml
+helm upgrade --install logging-operator central/monitoring-stack -n logging \
+  -f central/monitoring-stack/values-logging-operator.yaml -f central/values-laboratorio.yaml \
+  --set operator.logging.controlNamespace=logging
+```
+
+Cliente (ejemplo `cliente-demo`):
+
+```bash
+kubectl apply -f cliente/cliente-demo/secretos.yaml
+helm upgrade --install ingesta-mtls cliente/ingesta-mtls -n external-secrets -f cliente/cliente-demo/values.yaml
+helm upgrade --install prometheus prometheus-community/kube-prometheus-stack --version 92.10.1 -n monitoring \
+  -f cliente/valores/kube-prometheus-stack.yaml --set ingesta.nombre=cliente-demo
+helm upgrade --install operator oci://ghcr.io/kube-logging/helm-charts/logging-operator --version 6.9.0 -n logging \
+  -f cliente/valores/logging-operator.yaml
+```
+
+Los Secrets de este repo son del laboratorio (Vault de pruebas en memoria). En producción, las credenciales de
+Vault las da quien gestiona Vault y no van en Git.

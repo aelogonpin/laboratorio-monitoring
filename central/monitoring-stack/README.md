@@ -46,5 +46,5 @@ ingesta:
 | Clientes externos | Ingesta mTLS: `https://<cliente>.<ingesta.dominio>` con su certificado, solo envío |
 | Personal autorizado | `kubectl port-forward` a Prometheus, Alertmanager, Mimir o Loki (sin ruta pública; ver `NOTES.txt`) |
 
-Cada Application de Argo CD usa el values del chart (`values.yaml` o `values-logging.yaml`) más el del entorno.
+Cada release usa el values del chart (`values.yaml`, `values-logging.yaml` o `values-logging-operator.yaml`) más el del entorno.
 Las flags `global.monitoring.*` / `global.logging.*` activan cada pieza. `charts/` y `Chart.lock` no se versionan.
