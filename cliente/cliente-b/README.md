@@ -6,9 +6,10 @@ cliente lee su certificado de Vault y envía hacia el central.
 | Fichero | Qué es |
 |---|---|
 | `values.yaml` | Values del chart `cliente/ingesta-mtls`: su nombre (`global.appName`), la URL de Vault y su `roleId` |
-| `secretos.yaml` | `monitoring-secrets` (`clusterName`, `distro`) en `monitoring` y `logging`, y `external-secrets/vault-approle` (`secret-id` del AppRole, en claro solo porque es el Vault de pruebas) |
+| `secretos.yaml` | `monitoring-secrets` (`clusterName`, `distro`) en `monitoring` y `logging` |
 
-**No lleva contraseñas de Loki ni Mimir.**
+**No lleva contraseñas de Loki ni Mimir ni el `secret_id` de Vault**: el Secret `external-secrets/vault-approle` lo
+crea y lo rota la entidad que administra Vault.
 
 ## Orden
 

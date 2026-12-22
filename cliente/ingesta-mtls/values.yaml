@@ -24,5 +24,6 @@ ingesta:
     appRole:
       path: approle
       roleId: ""                      # por cliente
-      # secret_id del AppRole: Secret que NO crea este chart (credencial)
+      # secret_id del AppRole: Secret que NO crea este chart. Lo crea y lo rota la entidad que administra Vault;
+      # ESO lo vuelve a leer al autenticarse, así que una rotación no necesita reinicios.
       secretRef: {name: vault-approle, key: secret-id, namespace: external-secrets}

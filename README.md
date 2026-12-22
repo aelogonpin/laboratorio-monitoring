@@ -30,7 +30,9 @@ en la rama `monitorizacion-mtls`; Argo CD y la infraestructura del laboratorio, 
 - External Secrets Operator (CRDs `external-secrets.io/v1`) y Reloader.
 - cert-manager, solo para el webhook de admisión de kube-prometheus-stack.
 - Una StorageClass para el buffer de Fluentd.
-- Que el central haya dado de alta al cliente (su certificado en Vault y su AppRole).
+- Que el central haya dado de alta al cliente (su certificado en Vault).
+- Su AppRole: la entidad que administra Vault lo crea, da el `role_id` (va en `values.yaml`) y deja el `secret_id` en
+  el Secret `external-secrets/vault-approle` (clave `secret-id`). También lo rota: este repo no lo gestiona.
 
 ## Instalación (ejemplo `cliente-demo`)
 
@@ -44,7 +46,7 @@ helm upgrade --install operator oci://ghcr.io/kube-logging/helm-charts/logging-o
 ```
 
 Por cliente solo cambian `global.appName`, `ingesta.vault.server` y `ingesta.vault.appRole.roleId` (su
-`values.yaml`), el `secret-id` de su AppRole y `clusterName` (su `secretos.yaml`).
+`values.yaml`) y `clusterName` (su `secretos.yaml`).
 
 ## Comprobar
 
@@ -61,5 +63,4 @@ kubectl -n monitoring get secret ingesta-mtls -o jsonpath='{.data.tls\.crt}' | b
 - **Si Fluentd no aparece** con el Secret ya creado: `kubectl -n logging rollout restart deploy/operator` (el
   logging-operator deja de reintentar cuando su Output falló por un Secret que no existía).
 
-Los Secrets de este repo son del laboratorio (Vault de pruebas en memoria). En producción, el `secret-id` lo da quien
-gestiona Vault y no va en Git.
+Ninguna credencial de Vault va en este repo.

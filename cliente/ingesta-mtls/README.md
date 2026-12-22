@@ -16,7 +16,8 @@ valiendo hasta que caduque.
 ## Requisitos en el clúster
 
 - External Secrets Operator (CRDs `external-secrets.io/v1`).
-- Secret `external-secrets/vault-approle` con `secret-id` (credencial: este chart no la crea).
+- Secret `external-secrets/vault-approle` con `secret-id`: lo crea y lo rota la entidad que administra Vault (este
+  chart ni lo crea ni lo renueva).
 - Prometheus y logging-operator configurados para usar los Secrets: `cliente/valores/`.
 - Reloader, para reiniciar Fluentd cuando llega un certificado renovado.
 
