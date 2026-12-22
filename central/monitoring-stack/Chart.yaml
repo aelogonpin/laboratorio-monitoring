@@ -1,14 +1,14 @@
 apiVersion: v2
 name: monitoring-stack
 description: >-
-  Stack central de monitorización (Grafana, Mimir, Loki, kube-prometheus-stack y logging-operator) con entrada mTLS
+  Stack central de monitorización (Mimir, Loki, kube-prometheus-stack y logging-operator) con entrada mTLS
   por cliente. Cada componente es el chart oficial de su servicio; las plantillas propias solo cubren lo que esos
   charts no traen. Lo propio de cada entorno (dominios, almacenamiento, Kafka, clientes) va en un values aparte.
 type: application
 version: 3.0.0
 appVersion: v3.0.0
 kubeVersion: ">=1.32.0-0"
-keywords: [monitoring, grafana, mimir, loki, prometheus, mtls]
+keywords: [monitoring, mimir, loki, prometheus, mtls]
 
 # Chart.lock y charts/ no se versionan (Argo CD descarga las dependencias en cada render):
 # versiones EXACTAS, salvo logging-operator (~6).
@@ -24,10 +24,6 @@ dependencies:
     version: 18.17.1
     repository: https://grafana-community.github.io/helm-charts
     condition: global.logging.loki
-  - name: grafana
-    version: 14.0.1
-    repository: https://grafana-community.github.io/helm-charts
-    condition: global.monitoring.grafana
   # Ingest storage: necesita un Kafka externo (global.kafka.bootstrap). Este chart no lo instala.
   - name: mimir-distributed
     alias: mimir

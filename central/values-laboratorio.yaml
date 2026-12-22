@@ -1,7 +1,7 @@
 # Values del LABORATORIO (k0s-central) para el chart monitoring-stack 3.x. Se aplica encima del values del chart en
 # los releases monitoring, logging y logging-operator (README de la raíz). Todo lo de aquí es propio de este entorno.
-# Dependencias que este repo NO instala (van en main): StorageClass local-path, SeaweedFS (S3), Kafka, PostgreSQL de
-# Grafana, Envoy Gateway con el Gateway principal, cert-manager, External Secrets y Vault.
+# Dependencias que este repo NO instala (van en main): StorageClass local-path, SeaweedFS (S3), Kafka, Envoy
+# Gateway con el Gateway principal, cert-manager, External Secrets y Vault.
 global:
   defaultStorageClass: local-path
   storageClass: local-path
@@ -10,24 +10,8 @@ global:
   # Kafka del laboratorio (lo despliega main)
   kafka:
     bootstrap: kafka-kafka-bootstrap.monitoring.svc.cluster.local:9092
-  hosts:
-    esquema: http
-    monitoring: monitoring.10.99.90.58.nip.io
   parameters:
     clusterName: k0s-central
-    # el tenant de cada cliente (central/GUIA-CLIENTES-INGESTA.md)
-    grafanaClusters: k0s-central|cliente-demo|cliente-b
-grafana:
-  route:
-    main:
-      parentRefs:
-        - name: principal
-          namespace: envoy-gateway-system
-  persistence:
-    storageClassName: local-path
-  grafana.ini:
-    database:
-      host: grafana-db-rw.postgres.svc.cluster.local:5432
 mimir:
   mimir:
     structuredConfig:

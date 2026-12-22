@@ -18,22 +18,9 @@
       "required": [
         "monitoring",
         "logging",
-        "hosts",
         "parameters"
       ],
-      "properties": {
-        "hosts": {
-          "type": "object",
-          "properties": {
-            "esquema": {
-              "enum": [
-                "http",
-                "https"
-              ]
-            }
-          }
-        }
-      }
+      "properties": {}
     },
     "ingesta": {
       "type": "object",
@@ -220,72 +207,6 @@
             "properties": {
               "monitoring": {
                 "properties": {
-                  "grafana": {
-                    "$ref": "#/definitions/activo"
-                  }
-                },
-                "required": [
-                  "grafana"
-                ]
-              }
-            }
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "global": {
-            "properties": {
-              "hosts": {
-                "required": [
-                  "monitoring"
-                ],
-                "properties": {
-                  "monitoring": {
-                    "$ref": "#/definitions/texto"
-                  }
-                }
-              },
-              "parameters": {
-                "required": [
-                  "grafanaClusters"
-                ],
-                "properties": {
-                  "grafanaClusters": {
-                    "$ref": "#/definitions/texto"
-                  }
-                }
-              }
-            }
-          },
-          "grafana": {
-            "properties": {
-              "grafana.ini": {
-                "properties": {
-                  "database": {
-                    "required": [
-                      "host"
-                    ],
-                    "properties": {
-                      "host": {
-                        "$ref": "#/definitions/texto"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "global": {
-            "properties": {
-              "monitoring": {
-                "properties": {
                   "ingesta": {
                     "$ref": "#/definitions/activo"
                   }
@@ -307,93 +228,6 @@
             "properties": {
               "dominio": {
                 "$ref": "#/definitions/texto"
-              }
-            }
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "global": {
-            "properties": {
-              "monitoring": {
-                "properties": {
-                  "grafana": {
-                    "$ref": "#/definitions/activo"
-                  }
-                },
-                "required": [
-                  "grafana"
-                ]
-              }
-            }
-          },
-          "grafana": {
-            "properties": {
-              "route": {
-                "properties": {
-                  "main": {
-                    "properties": {
-                      "enabled": {
-                        "$ref": "#/definitions/activo"
-                      }
-                    },
-                    "required": [
-                      "enabled"
-                    ]
-                  }
-                },
-                "required": [
-                  "main"
-                ]
-              }
-            },
-            "required": [
-              "route"
-            ]
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "grafana": {
-            "properties": {
-              "route": {
-                "properties": {
-                  "main": {
-                    "properties": {
-                      "parentRefs": {
-                        "type": "array",
-                        "minItems": 1
-                      }
-                    },
-                    "required": [
-                      "parentRefs"
-                    ]
-                  }
-                },
-                "required": [
-                  "main"
-                ]
-              }
-            },
-            "required": [
-              "route"
-            ]
-          },
-          "global": {
-            "properties": {
-              "hosts": {
-                "required": [
-                  "monitoring"
-                ],
-                "properties": {
-                  "monitoring": {
-                    "$ref": "#/definitions/texto"
-                  }
-                }
               }
             }
           }

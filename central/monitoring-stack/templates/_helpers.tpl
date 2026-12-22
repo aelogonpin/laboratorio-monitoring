@@ -1,5 +1,5 @@
 {{/*
-Evalúa una ruta "a.b.c" relativa a .Values.global (p.ej. "monitoring.grafana", "logging.loki").
+Evalúa una ruta "a.b.c" relativa a .Values.global (p.ej. "monitoring.mimir", "logging.loki").
 Lo usa la ingesta para renderizar solo en la Application que tiene ese flag.
 */}}
 {{- define "ms.globalFlag" -}}

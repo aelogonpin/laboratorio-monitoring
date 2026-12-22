@@ -20,7 +20,7 @@ El lado cliente está en la rama `cliente-mtls`; Argo CD, la infraestructura del
 
 | Ruta | Qué es |
 |---|---|
-| `central/monitoring-stack/` | Chart 3.0.0: Mimir, Loki, Grafana, kube-prometheus-stack, logging-operator y `templates/ingesta/` (PKI por cliente, PushSecret, Envoy, protección de las CAs, alertas) |
+| `central/monitoring-stack/` | Chart 3.0.0: Mimir, Loki, kube-prometheus-stack, logging-operator y `templates/ingesta/` (PKI por cliente, PushSecret, Envoy, protección de las CAs, alertas) |
 | `central/values-laboratorio.yaml` | Values del laboratorio, con la lista de clientes (`ingesta.clientes`) |
 | `central/vault/almacen.yaml` | ClusterSecretStore `vault` del central (usa el AppRole `central`) |
 | `central/GUIA-CLIENTES-INGESTA.md` | Alta, renovación, cambio de CA, baja y alertas de un cliente |
@@ -28,7 +28,7 @@ El lado cliente está en la rama `cliente-mtls`; Argo CD, la infraestructura del
 
 ## Requisitos (no están en esta rama)
 
-StorageClass, almacenamiento S3 (SeaweedFS), Kafka, PostgreSQL de Grafana, Envoy Gateway con el
+StorageClass, almacenamiento S3 (SeaweedFS), Kafka, Envoy Gateway con el
 Gateway `principal`, cert-manager, External Secrets y Vault.
 
 **Vault y sus AppRoles no se gestionan aquí.** El KV `ingesta/`, las políticas, los AppRoles (el del central y uno por

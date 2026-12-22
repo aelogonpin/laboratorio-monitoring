@@ -9,6 +9,9 @@ This file documents all notable changes to the monitoring-stack Helm Chart. The 
   componente `alertmanager` de Mimir (y su `alertmanager_storage` y el bucket `mimirAlertmanager`), el
   `alertmanager_url` de los rulers de Mimir y Loki, el contact point `alertmanagerExternal` de Grafana y
   `global.monitoring.alertmanager`. Las alertas (las de la ingesta incluidas) se evalúan igual pero no se notifican.
+- Fuera Grafana: la dependencia, `global.monitoring.grafana`, sus values, `global.hosts`, `grafanaClusters`, sus
+  reglas en `values.schema.json`, los paneles en ConfigMap de kube-prometheus-stack y de Mimir, y los permisos de
+  Grafana y de `grafana-gitsync` en las NetworkPolicy. La visualización va en una Grafana aparte.
 
 ## 3.0.0 Breaking Change
 

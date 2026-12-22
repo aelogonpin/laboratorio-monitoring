@@ -1,8 +1,5 @@
 monitoring-stack {{ .Chart.Version }} - release {{ .Release.Name }} en {{ .Release.Namespace }}
 {{- $g := .Values.global }}
-{{- if $g.monitoring.grafana }}
-Grafana:      {{ $g.hosts.esquema }}://{{ $g.hosts.monitoring }}/grafana
-{{- end }}
 {{- if $g.monitoring.ingesta }}
 Ingesta mTLS: https://<cliente>.{{ .Values.ingesta.dominio }} - {{ len .Values.ingesta.clientes }} cliente(s)
 {{- end }}

@@ -73,7 +73,8 @@ ingesta:
       ipPermitidas: [203.0.113.10/32]    # su IP de salida (CIDR); sin esto, entra desde cualquier IP
 ```
 
-Y su tenant en Grafana, en el mismo fichero: `grafanaClusters: k0s-central|cliente-demo|cliente-b`.
+Para verlo en Grafana (fuera de este repo), su tenant tiene que estar en la cabecera `X-Scope-OrgID` de los
+datasources de Mimir y Loki de esa Grafana (`k0s-central|cliente-demo|cliente-b`).
 
 Opcionales: `tenant` (si no es el nombre), `senales: [logs]` o `[metricas]` (por defecto las dos), `certificado:
 {duracion, renovarAntes}` (por defecto 90 días y 30).
@@ -160,7 +161,7 @@ En el central, que llegan datos con su tenant:
 sum by (envoy_cluster_name, envoy_response_code_class) (increase(envoy_cluster_upstream_rq_xx{envoy_cluster_name=~"httproute/monitoring/ingesta-cliente-b/.*"}[5m]))
 ```
 
-Y en Grafana, el datasource de Mimir/Loki con el tenant `cliente-b`.
+Y en Mimir/Loki, con `X-Scope-OrgID: cliente-b` (port-forward o la Grafana externa).
 
 ### 1.6 Sin Vault: entrega a mano
 
@@ -235,7 +236,7 @@ desde sus IPs. Por eso se hace seguido y no se deja a medias.
 
 ## 4. Baja de un cliente
 
-1. **Quitarlo del values** (y de `grafanaClusters`), commit, push y `helm upgrade` del release `monitoring`, que borra su listener, ClientTrafficPolicy,
+1. **Quitarlo del values** (y de la cabecera de la Grafana que lo lea), commit, push y `helm upgrade` del release `monitoring`, que borra su listener, ClientTrafficPolicy,
    HTTPRoute, SecurityPolicy, sus Certificate y su PushSecret, que **borra su entrada de Vault**
    (`deletionPolicy: Delete`).
 

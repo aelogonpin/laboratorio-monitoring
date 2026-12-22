@@ -1,6 +1,5 @@
 global:
   monitoring:
-    grafana: false
     oncall: false
     mimir: false
     tenant: false
