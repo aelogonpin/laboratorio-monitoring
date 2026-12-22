@@ -22,7 +22,7 @@ El lado cliente está en la rama `cliente-mtls`; Argo CD, la infraestructura del
 |---|---|
 | `central/monitoring-stack/` | Chart 3.0.0: Mimir, Loki, Grafana, kube-prometheus-stack, logging-operator y `templates/ingesta/` (PKI por cliente, PushSecret, Envoy, protección de las CAs, alertas) |
 | `central/values-laboratorio.yaml` | Values del laboratorio, con la lista de clientes (`ingesta.clientes`) |
-| `central/vault/` | Configuración de Vault (KV, políticas, AppRoles) y ClusterSecretStore `vault` del central |
+| `central/vault/almacen.yaml` | ClusterSecretStore `vault` del central (usa el AppRole `central`) |
 | `central/GUIA-CLIENTES-INGESTA.md` | Alta, renovación, cambio de CA, baja y alertas de un cliente |
 | `central/monitoring-stack/doc/ingesta-mtls.md` | Diseño de la ingesta mTLS |
 
@@ -31,11 +31,15 @@ El lado cliente está en la rama `cliente-mtls`; Argo CD, la infraestructura del
 StorageClass, almacenamiento S3 (SeaweedFS), Kafka, PostgreSQL de Grafana, Envoy Gateway con el
 Gateway `principal`, cert-manager, External Secrets y Vault.
 
+**Vault y sus AppRoles no se gestionan aquí.** El KV `ingesta/`, las políticas, los AppRoles (el del central y uno por
+cliente), sus `secret_id` y su rotación los lleva la entidad que administra Vault. Este repo solo los usa: el central
+espera el `secret_id` de su AppRole en el Secret `external-secrets/vault-approle-central` (clave `secret-id`).
+
 ## Instalación con Helm
 
 ```bash
 helm dependency build central/monitoring-stack
-kubectl apply -f central/vault/
+kubectl apply -f central/vault/almacen.yaml
 helm upgrade --install monitoring central/monitoring-stack -n monitoring --create-namespace \
   -f central/monitoring-stack/values.yaml -f central/values-laboratorio.yaml
 helm upgrade --install logging central/monitoring-stack -n logging --create-namespace \

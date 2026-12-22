@@ -28,7 +28,7 @@ CENTRAL (cert-manager + ESO)                         VAULT (KV ingesta/)        
 |---|---|---|
 | El cliente: nombre, IPs, duración del certificado | `ingesta.clientes` del values del entorno (`values-laboratorio.yaml`) | Tú, editando el YAML |
 | Su CA, su certificado, el PushSecret, el listener, la política, la ruta y las alertas | Namespace `monitoring` del central | El chart `monitoring-stack`, a partir del values |
-| Su entrada en Vault: política (leer solo `clientes/<cliente>` y `servidor`) y AppRole | Vault | El equipo de Vault (en el lab, `central/vault/`) |
+| Su entrada en Vault: política (leer solo `clientes/<cliente>` y `servidor`) y AppRole | Vault | La entidad que administra Vault (fuera de este repo) |
 | `global.appName`, la URL de Vault y el AppRole | Values del chart `cliente/ingesta-mtls` del cliente (rama `cliente-mtls`) | El repo de despliegue del cliente |
 
 **Lo que hay que tener presente:**
@@ -48,21 +48,19 @@ Ejemplo: `cliente-b`, con IP de salida `203.0.113.10`.
 
 ### 1.1 En Vault: su política y su AppRole
 
-Lo hace quien gestiona Vault. La política del cliente, **solo lectura y solo lo suyo**:
+**Lo hace la entidad que administra Vault, no este repo**: crea la política y el AppRole, entrega las credenciales y
+rota el `secret_id` cuando toca. Lo que hay que pedirle es la política del cliente, **solo lectura y solo lo suyo**:
 
 ```hcl
 path "ingesta/data/clientes/cliente-b" { capabilities = ["read"] }
 path "ingesta/data/servidor"           { capabilities = ["read"] }
 ```
 
-Y un AppRole (`cliente-b`) con esa política. Al cliente se le entregan su `role_id` y su `secret_id` (este último es
-una credencial: nunca en Git en producción).
+Y un AppRole (`cliente-b`) con esa política. Al cliente le llegan su `role_id` (va en sus values) y su `secret_id`, que
+la entidad deja en el Secret `external-secrets/vault-approle` (clave `secret-id`) del clúster del cliente y actualiza al
+rotarlo. Es una credencial: nunca en Git.
 
 El AppRole del central ya existe y puede escribir en `clientes/*` y `servidor`: no se toca en cada alta.
-
-**En el laboratorio** lo hace el CronJob `vault-config` (cada 2 min): añade el cliente a `clientes` en
-`central/vault/configuracion.yaml` y sus `cliente-b-role-id` / `cliente-b-secret-id` (dos UUID nuevos) a
-`central/vault/secretos.yaml`.
 
 ### 1.2 En el central: el cliente en el values
 
@@ -133,7 +131,7 @@ helm upgrade --install ingesta-mtls cliente/ingesta-mtls -n external-secrets -f 
 
 Prometheus y Fluentd del cliente usan los Secrets con `cliente/valores/` de esa rama (en Prometheus, `ingesta.nombre: cliente-b`).
 
-Y el `secret_id` en el Secret `external-secrets/vault-approle` (clave `secret-id`). Si el clúster ya tiene un
+El `secret_id` lo deja la entidad de Vault en el Secret `external-secrets/vault-approle` (clave `secret-id`). Si el clúster ya tiene un
 ClusterSecretStore hacia Vault con ese acceso, en vez de lo anterior:
 `ingesta.vault.almacen: {crear: false, nombre: <el suyo>}`.
 
@@ -252,7 +250,7 @@ desde sus IPs. Por eso se hace seguido y no se deja a medias.
    kubectl -n monitoring delete secret ca-cliente-b cliente-cliente-b
    ```
 
-3. **En Vault**: quitar su política y su AppRole (en el lab, de `vault-config`).
+3. **En Vault**: pedir a la entidad que administra Vault que quite su política y su AppRole.
 4. **En el cliente**: `ingesta.enabled: false`. Sus Secrets se quedan (`deletionPolicy: Retain`), pero ya no le valen:
    su listener no existe.
 
