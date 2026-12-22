@@ -5,7 +5,7 @@ Para seguirla sin saber nada del montaje. Solo usa dos ramas:
 | Rama | Qué hay | Dónde se usa |
 |---|---|---|
 | `monitorizacion-mtls` (esta) | El central: chart `central/monitoring-stack` | Clúster de monitoring (el central) |
-| `cliente-mtls` | El cliente: chart `cliente/ingesta-mtls` y los values de Prometheus y Fluentd | Clúster de cada cliente |
+| `cliente-mtls` | El cliente: chart `cliente/ingesta-mtls` (lo único que se instala de aquí) y ejemplos de Prometheus y Fluentd | Clúster de cada cliente, **junto al chart de herramientas de la empresa** |
 
 Detalle de renovación, cambio de CA, baja y alertas: `central/GUIA-CLIENTES-INGESTA.md`.
 
@@ -43,8 +43,8 @@ Quién hace qué:
 | Quién | Qué |
 |---|---|
 | Tú, en Vault | Políticas y AppRoles (central una vez; cada cliente, uno) |
-| Tú, en la rama `monitorizacion-mtls` | Añadir el cliente a `central/monitoring-stack/values.yaml` |
-| Tú o el equipo del cliente, en la rama `cliente-mtls` | Sus values y la instalación en su clúster |
+| Tú, en la rama `monitorizacion-mtls` | **Solo** añadir el cliente en `ingesta.clientes` (y `grafanaClusters`) de `central/monitoring-stack/values.yaml` |
+| Tú o el equipo del cliente, en su clúster | El chart de herramientas de la empresa (apuntando al central nuevo) y, de la rama `cliente-mtls`, solo `cliente/ingesta-mtls` |
 | Solo | Certificados, subida a Vault, renovación, listener en Envoy |
 
 ---
@@ -186,21 +186,87 @@ Si tu AppRole del central ya tenía otras reglas, **súmalas**: no quites lo que
 
    Y si su `path` no es el motor sino algo más profundo (p. ej. `<motor>/algo`), las rutas quedan debajo de eso.
 
-### A4. Exponer la ingesta: lo que tiene que ver el cliente
+### A4. Exponer la ingesta: Envoy y el NSG de Azure
 
-El cliente envía a `https://<cliente>.<dominio>` (puerto 443) y el Envoy del central le pide su certificado.
-Para que llegue:
+El cliente envía a `https://<cliente>.<dominio>` (puerto 443) y el Envoy del central le pide su certificado. El
+camino que tiene que estar abierto:
 
-| Qué | Cómo | Por qué |
+```
+Cliente ──Internet──▶ IP pública (Load Balancer de Azure) ──NSG: 443 abierto──▶ Envoy :443 ──▶ Mimir / Loki
+```
+
+Se hace una vez. En cada cliente nuevo solo cambia algo si cierras el NSG por IPs (paso 3, opción b).
+
+**1. El Service de Envoy: público, con IP fija y viendo la IP real del cliente**
+
+En Envoy Gateway el Service no se edita a mano: se configura en el `EnvoyProxy` de la GatewayClass. Para saber cuál es:
+
+```bash
+kubectl get gatewayclass envoy -o jsonpath='{.spec.parametersRef}{"\n"}'     # nombre y namespace del EnvoyProxy
+```
+
+Y en ese `EnvoyProxy` (en el repo donde esté definido):
+
+```yaml
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata: {name: <el de tu GatewayClass>, namespace: envoy-gateway-system}
+spec:
+  mergeGateways: true                       # el Gateway "ingesta" comparte Envoy e IP con el de la plataforma
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: LoadBalancer
+        externalTrafficPolicy: Local        # IP real del cliente: sin esto, ipPermitidas no funciona
+        annotations:
+          # IP pública fija (creada antes en el portal de Azure, SKU Standard, estática)
+          service.beta.kubernetes.io/azure-pip-name: <nombre de la IP pública>
+          service.beta.kubernetes.io/azure-load-balancer-resource-group: <grupo de recursos de esa IP>
+```
+
+- La IP pública fija se crea en el portal: **Public IP addresses** → *Create* → SKU *Standard*, asignación *Static*.
+  Si está en otro grupo de recursos que el clúster, la identidad del AKS necesita el rol *Network Contributor* en
+  ese grupo.
+- Si el Envoy ya tiene IP pública fija y `externalTrafficPolicy: Local`, no hay que tocar nada.
+- Comprobar: `kubectl -n envoy-gateway-system get svc` → el Service de Envoy con esa IP en `EXTERNAL-IP`.
+
+**2. Nada que abra el TLS por delante**
+
+Delante de Envoy solo puede estar el **Load Balancer de Azure** (capa 4, TCP). **Ni Application Gateway, ni Front
+Door, ni WAF**: abren el TLS, el certificado del cliente no llega a Envoy y todos los envíos fallan.
+
+**3. El NSG: puerto 443 abierto**
+
+En AKS, el NSG de los nodos (grupo de recursos `MC_...`) **lo gestiona AKS solo**: al ser el Service de tipo
+LoadBalancer, AKS crea la regla de entrada del 443. **No edites a mano ese NSG**: AKS pisa los cambios. Elige:
+
+| Opción | Cómo | Pega |
 |---|---|---|
-| **DNS** | Un comodín `*.<dominio>` apuntando a la IP pública del Envoy del central | Un nombre por cliente sin tocar el DNS en cada alta |
-| **IP del Envoy** | `kubectl -n envoy-gateway-system get svc` → `EXTERNAL-IP` del Service de Envoy | Es la IP a la que apunta el DNS |
-| **Puerto** | 443/TCP abierto desde las IPs de los clientes | Es el único puerto de la ingesta |
-| **Nada que abra el TLS por delante** | Delante de Envoy solo balanceo L4 (TCP). Ni WAF ni balanceador HTTPS | Si alguien abre el TLS antes, el certificado del cliente no llega a Envoy |
-| **IP real del cliente** | El Service de Envoy con `externalTrafficPolicy: Local` | Para que `ipPermitidas` vea la IP de verdad |
-| **Envoy Gateway** | GatewayClass `envoy` cuyo `EnvoyProxy` tenga `mergeGateways: true` | El Gateway `ingesta` comparte Envoy e IP con el de la plataforma |
+| **a) 443 abierto a Internet** (lo normal) | No hacer nada: AKS ya abrió el 443 | Ninguna. Protegen el mTLS (sin certificado de su CA no pasa el TLS) e `ipPermitidas` de cada cliente |
+| **b) 443 solo para las IPs de los clientes** | En el `EnvoyProxy`, `envoyService.loadBalancerSourceRanges: [<ip-cliente>/32, ...]`: AKS lo convierte en reglas del NSG | **Con `mergeGateways`, la IP es la misma que la del Gateway de la plataforma**: se cierra también para todo lo demás. Y hay que añadir cada cliente nuevo aquí además de en `ipPermitidas` |
 
-**Certificado del servidor** (el que presenta Envoy en `*.<dominio>`). En `central/monitoring-stack/values.yaml`,
+Si además vuestra subred tiene **un NSG propio** (VNet vuestra, no el de AKS), ahí sí se añade a mano en el portal:
+**Network security groups** → el de la subred → *Inbound security rules* → *Add*:
+
+- *Source*: IP addresses → las de los clientes (o *Internet* con la opción a)
+- *Destination*: IP addresses → la IP pública del Envoy (o *Any*)
+- *Service*: HTTPS (TCP 443) · *Action*: Allow · *Priority*: un número menor que cualquier regla Deny
+
+**4. DNS**
+
+Un registro comodín `*.<dominio>` (tipo A) que apunte a la IP pública del Envoy. En Azure DNS: la zona →
+*+ Record set* → *Name* `*.ingest` (la parte de `<dominio>` que falte en la zona) → *Type* A → la IP.
+
+Comprobar desde fuera (sin certificado tiene que cortar en el TLS):
+
+```bash
+curl -sk -o /dev/null -w '%{http_code}\n' -X POST https://prueba.<dominio>/api/v1/push      # 000
+```
+
+`000` = llegó a Envoy y Envoy cortó el TLS (bien). Si en cambio tarda y da timeout: NSG, firewall o DNS.
+
+**5. El certificado del servidor** (el que presenta Envoy en `*.<dominio>`). En `central/monitoring-stack/values.yaml`,
 `ingesta.servidorTLS`, elige uno:
 
 | Opción | Values | En el cliente |
@@ -209,8 +275,9 @@ Para que llegue:
 | Wildcard que ya tienes en un Secret | `servidorTLS: {crear: false, secretName: <secret>}` (en `monitoring`) | Nada si es de CA pública (caso C4) |
 | CA propia (como el laboratorio) | `servidorTLS: {crear: true}` | La CA se sube a `<motor>/monitoring/servidor` y el cliente la baja sola |
 
-**Vault también tiene que verse desde los clientes.** Cada cliente lee su certificado de `<vault>`: abre en el
-firewall de Vault las IPs de salida de los clientes (HTTPS). Si un cliente no puede llegar a Vault, mira el caso C5.
+**6. Vault también tiene que verse desde los clientes.** Cada cliente lee su certificado de `<vault>`. Si Vault está
+detrás de un NSG o firewall, abre ahí HTTPS a las IPs de salida de los clientes. Si un cliente no puede llegar a
+Vault, mira el caso C5.
 
 ### A5. Values del central e instalación
 
@@ -258,7 +325,7 @@ helm upgrade --install logging-operator central/monitoring-stack -n logging \
 | Qué envía | logs, métricas o las dos | Caso C2 |
 | ¿Llega a Vault? | sí / no | Si no, caso C5 |
 | ¿Ya tiene External Secrets conectado a Vault? | sí / no | Si sí, caso C3 |
-| ¿Ya tiene Prometheus / logging-operator? | sí / no | Si sí, caso C6 |
+| ¿Usa el chart de herramientas de la empresa? | sí (lo normal) / no | Si no, caso C6 |
 
 ### B1. Vault: su política y su AppRole
 
@@ -339,7 +406,92 @@ privada del cliente. Con ver que están, basta.
 Si `pushsecret` no sale `Synced`: `kubectl -n monitoring describe pushsecret ingesta-tienda-norte` (casi siempre es la
 política del central, A2).
 
-### B3. Cliente: preparar su carpeta (rama `cliente-mtls`)
+### B3. Cliente: el chart de herramientas de la empresa (IMPORTANTE: primero)
+
+El clúster del cliente se monta **con el chart de herramientas de la empresa** (el corporativo, fuera de este repo).
+Es el que trae cert-manager, External Secrets, Reloader, monitoring (Prometheus), logging (logging-operator y
+Fluentd), etc. **Se instala primero, como siempre.**
+
+**Regla de oro: lo que ya instala el chart corporativo NO se instala desde la rama `cliente-mtls`.** De
+`cliente-mtls` solo se instala `cliente/ingesta-mtls` (lo que recoge el certificado de Vault), que el corporativo no
+trae.
+
+| Pieza | De dónde sale |
+|---|---|
+| cert-manager, External Secrets, Reloader | Chart corporativo: que estén **activados** |
+| Prometheus (kube-prometheus-stack) | Chart corporativo, **cambiando a dónde envía** (B4) |
+| logging-operator / Fluentd | Chart corporativo, **cambiando a dónde envía** (B4) |
+| cortex-tenant | Chart corporativo: **apagarlo** (B4) |
+| Recoger el certificado de Vault | Rama `cliente-mtls`: `cliente/ingesta-mtls` (B5) |
+| `cliente/valores/*.yaml` de `cliente-mtls` | **No se instalan.** Son el modelo de lo que se cambia en B4 |
+| `cliente/<cliente>/secretos.yaml` de `cliente-mtls` | **No se aplica** si el corporativo ya crea `monitoring-secrets` |
+
+Si vuestra versión del chart corporativo trae **una app de ingesta mTLS propia del cliente** (que crea su propia CA
+con cert-manager), **apágala**: es el diseño antiguo y crearía otro Secret `ingesta-mtls` que se pisaría con este.
+
+### B4. Cliente: cambiar a dónde envían Prometheus y Fluentd (en el chart corporativo)
+
+Antes y ahora:
+
+| | Antes | Ahora |
+|---|---|---|
+| Métricas | Prometheus → cortex-tenant → `https://<central antiguo>/mimir/api/v1/push`, con usuario y contraseña | Prometheus → `https://<cliente>.<dominio>/api/v1/push`, con el certificado |
+| Logs | Fluentd → `https://loki.<central antiguo>`, con usuario, contraseña y tenant | Fluentd → `https://<cliente>.<dominio>`, con el certificado |
+| Tenant | Lo mandaba el cliente | **Lo pone el central** a partir del certificado: el cliente no manda nada |
+
+En los values del chart corporativo de ese clúster:
+
+1. **Prometheus** (kube-prometheus-stack → `prometheus.prometheusSpec.remoteWrite`): cambia la URL y añade el
+   certificado. Fuera usuario, contraseña y cabeceras `X-Scope-OrgID` si las hubiera.
+
+   ```yaml
+   remoteWrite:
+     - url: https://tienda-norte.<dominio>/api/v1/push       # antes: http://cortex-tenant:8080/push
+       tlsConfig:
+         cert: {secret: {name: ingesta-mtls, key: tls.crt}}
+         keySecret: {name: ingesta-mtls, key: tls.key}
+         ca: {secret: {name: ingesta-ca-servidor, key: ca.crt}}   # solo con CA de servidor propia (si no, borra esta línea: C4)
+   ```
+
+2. **cortex-tenant**: apágalo. No sabe presentar certificado y ya no hace falta.
+
+3. **Fluentd** (logging-operator → el `ClusterOutput` `loki`): cambia la URL y pon el certificado. Fuera
+   `username`, `password` y `tenant`.
+
+   ```yaml
+   loki:
+     url: |-
+       "https://#{ENV['CLUSTER_NAME']}.<dominio>"     # antes: https://loki.<central antiguo>. Con las comillas DENTRO
+     cert:    {mountFrom: {secretKeyRef: {name: ingesta-mtls, key: tls.crt}}}
+     key:     {mountFrom: {secretKeyRef: {name: ingesta-mtls, key: tls.key}}}
+     ca_cert: {mountFrom: {secretKeyRef: {name: ingesta-ca-servidor, key: ca.crt}}}   # solo con CA propia (C4)
+   ```
+
+   - `#{ENV['CLUSTER_NAME']}` pone el nombre del clúster solo: el mismo values vale para todos los clientes.
+   - `mountFrom`, no `valueFrom`: el plugin de Loki quiere ficheros (con `valueFrom` falla con `ENAMETOOLONG`).
+
+4. **Reloader en Fluentd**: Fluentd solo lee el certificado al arrancar. En el `logging` del logging-operator:
+
+   ```yaml
+   fluentd:
+     statefulsetAnnotations:
+       secret.reloader.stakater.com/reload: ingesta-mtls
+   ```
+
+   Prometheus no lo necesita: relee el certificado solo.
+
+5. **El nombre del clúster**: el `clusterName` del Secret `monitoring-secrets` (venga de donde venga) tiene que ser
+   **el nombre del cliente** (`tienda-norte`). Fluentd construye su URL con él.
+
+6. Las contraseñas de Loki y Mimir de ese cliente ya no se usan: quítalas de sus secretos cuando todo funcione.
+
+Ejemplos completos de cada cambio: `cliente/valores/kube-prometheus-stack.yaml` y `cliente/valores/logging-operator.yaml`
+de la rama `cliente-mtls` (para copiar trozos, **no para instalarlos**).
+
+Sincroniza el chart corporativo (Argo CD). Hasta B5, Prometheus espera (*secret "ingesta-mtls" not found*) y Fluentd
+no arranca: es normal.
+
+### B5. Cliente: recoger el certificado (lo único que se instala de `cliente-mtls`)
 
 1. Copia la carpeta de ejemplo:
 
@@ -361,36 +513,17 @@ política del central, A2).
        # refreshInterval: 1h               # por defecto 1h; el ejemplo trae 5m del laboratorio: quítalo
    ```
 
-3. `cliente/tienda-norte/secretos.yaml`: cambia `clusterName: cliente-demo` por `clusterName: tienda-norte` en
-   **los dos** Secrets. Fluentd construye su URL con ese nombre: si no coincide, envía a otro host.
+   Con CA de servidor pública, añade `claveServidor: ""` dentro de `vault` (C4).
 
-4. `cliente/valores/kube-prometheus-stack.yaml` y `cliente/valores/logging-operator.yaml`: el dominio del laboratorio
-   (`ingest.10.99.90.58.nip.io`) por `<dominio>`. Es lo mismo para todos los clientes: se cambia una vez.
+3. El `secret_id` ya está en el clúster (B1). Ni contraseñas ni el `secret_id` van en estos ficheros.
 
-   - Prometheus: `ingesta.dominio: <dominio>`
-   - Fluentd: `"https://#{ENV['CLUSTER_NAME']}.<dominio>"`
+4. Instalar (necesita el External Secrets del chart corporativo funcionando):
 
-5. Ni contraseñas ni el `secret_id` van en estos ficheros.
+   ```bash
+   helm upgrade --install ingesta-mtls cliente/ingesta-mtls -n external-secrets -f cliente/tienda-norte/values.yaml
+   ```
 
-### B4. Cliente: instalar, en este orden
-
-Requisitos en su clúster: External Secrets Operator, Reloader, cert-manager (para el webhook de Prometheus) y una
-StorageClass.
-
-```bash
-# 1. Datos del clúster (nombre)
-kubectl apply -f cliente/tienda-norte/secretos.yaml
-# 2. Recoger el certificado de Vault
-helm upgrade --install ingesta-mtls cliente/ingesta-mtls -n external-secrets -f cliente/tienda-norte/values.yaml
-# 3. Métricas
-helm upgrade --install prometheus prometheus-community/kube-prometheus-stack --version 92.10.1 -n monitoring \
-  -f cliente/valores/kube-prometheus-stack.yaml --set ingesta.nombre=tienda-norte
-# 4. Logs
-helm upgrade --install operator oci://ghcr.io/kube-logging/helm-charts/logging-operator --version 6.9.0 -n logging \
-  -f cliente/valores/logging-operator.yaml
-```
-
-### B5. Comprobar el cliente
+### B6. Comprobar el cliente
 
 ```bash
 kubectl get clustersecretstore ingesta-vault        # Valid, Ready         ← llega a Vault y el AppRole vale
@@ -406,9 +539,11 @@ kubectl -n monitoring annotate externalsecret ingesta-mtls force-sync=$(date +%s
 kubectl -n logging    annotate externalsecret ingesta-mtls force-sync=$(date +%s) --overwrite
 ```
 
-¿Fluentd no aparece con el Secret ya creado? `kubectl -n logging rollout restart deploy/operator` (una vez).
+¿Fluentd no aparece con el Secret ya creado? Reinicia el logging-operator una vez
+(`kubectl -n logging rollout restart deploy/<el del logging-operator>`): deja de reintentar cuando su Output falló
+por un Secret que no existía.
 
-### B6. Comprobar que llegan datos (en el central)
+### B7. Comprobar que llegan datos (en el central)
 
 ```bash
 kubectl -n monitoring port-forward svc/mimir-gateway 8080:80 &
@@ -423,24 +558,26 @@ Y en la Grafana externa, con `tienda-norte` en la cabecera `X-Scope-OrgID` (READ
 
 - [ ] B1 Vault (web): política `monitoring-cliente-<cliente>` en *Policies*; AppRole con la consola `>_` → `role_id` y `secret_id`
 - [ ] B1 `secret_id` en `external-secrets/vault-approle` del clúster del cliente
-- [ ] B2 Central: `ingesta.clientes` + `grafanaClusters` → commit → `helm upgrade monitoring`
+- [ ] B2 Central: **solo** `ingesta.clientes` + `grafanaClusters` → commit → `helm upgrade monitoring`
 - [ ] B2 Comprobar: Certificate READY, PushSecret Synced, en la web de Vault `monitoring/certs/<cliente>` con `tls.crt` y `tls.key`
-- [ ] B3 Cliente: copiar carpeta, `appName`, `ruta`, `roleId`, `clusterName` (×2)
-- [ ] B4 Instalar: secretos → ingesta-mtls → Prometheus → logging-operator
-- [ ] B5 / B6 Comprobar: ExternalSecret Synced y datos con su tenant
+- [ ] (Solo si cerraste el NSG por IPs, A4 opción b) añadir su IP en `loadBalancerSourceRanges`
+- [ ] B3 Cliente: chart corporativo instalado, con ESO, Reloader y cert-manager activados (y sin la ingesta antigua)
+- [ ] B4 Chart corporativo: Prometheus y Fluentd a `https://<cliente>.<dominio>` con certificado, cortex-tenant apagado, `clusterName` = nombre
+- [ ] B5 `cliente-mtls`: **solo** `cliente/ingesta-mtls` con `appName`, `ruta`, `roleId`
+- [ ] B6 / B7 Comprobar: ExternalSecret Synced y datos con su tenant
 
 ---
 
 ## PARTE C. Casos de uso
 
-### C1. Cliente normal (Kubernetes, logs y métricas, llega a Vault)
+### C1. Cliente normal (Kubernetes con el chart de la empresa, logs y métricas, llega a Vault)
 
 La PARTE B tal cual.
 
 ### C2. Solo logs o solo métricas
 
 - Central: en su elemento, `senales: [logs]` o `senales: [metricas]`. El otro camino queda cerrado (404).
-- Cliente: instala solo el agente que toca (B4 paso 3 **o** 4) y deja en el chart solo su namespace:
+- Cliente: en el chart corporativo cambia solo el agente que toca (B4) y deja en `cliente/ingesta-mtls` solo su namespace:
 
   ```yaml
   ingesta:
@@ -465,8 +602,8 @@ Entonces no necesitas `server`, `roleId` ni el Secret `vault-approle`.
 Los clientes ya confían en ella: no hace falta bajar ninguna CA.
 
 - Chart del cliente: `ingesta.vault.claveServidor: ""` (no crea `ingesta-ca-servidor`).
-- `cliente/valores/kube-prometheus-stack.yaml`: borra la línea `ca: {secret: {name: ingesta-ca-servidor, ...}}`.
-- `cliente/valores/logging-operator.yaml`: borra la línea `ca_cert: ...`.
+- Prometheus (B4.1): borra la línea `ca: {secret: {name: ingesta-ca-servidor, ...}}`.
+- Fluentd (B4.3): borra la línea `ca_cert: ...`.
 - Vault: sobra la regla de `monitoring/servidor` en las políticas.
 
 Si no borras esas dos líneas, Prometheus y Fluentd se quedan esperando un Secret que no va a existir.
@@ -482,15 +619,26 @@ Si no borras esas dos líneas, Prometheus y Fluentd se quedan esperando un Secre
 
 Mejor abrir el firewall de Vault a ese cliente (A4) que vivir con esto.
 
-### C6. El cliente ya tiene Prometheus o logging-operator instalados
+### C6. Cliente SIN el chart de herramientas de la empresa
 
-No reinstales: añade a los suyos solo lo de la ingesta.
+Entonces sí se instala todo desde la rama `cliente-mtls` (es como está montado el laboratorio):
 
-- Prometheus: el bloque `remoteWrite` de `cliente/valores/kube-prometheus-stack.yaml` (URL + `tlsConfig`), con la
-  URL ya escrita: `https://<cliente>.<dominio>/api/v1/push`.
-- logging-operator: el `clusterOutput` `loki` (URL, `cert`, `key`, `ca_cert`) y la anotación de Reloader en Fluentd
-  (`secret.reloader.stakater.com/reload: ingesta-mtls`).
-- Sus namespaces no son `monitoring` y `logging`: ponlos en `ingesta.namespaces` del chart del cliente.
+1. Requisitos en su clúster: External Secrets Operator, Reloader, cert-manager (webhook de Prometheus) y una StorageClass.
+2. En `cliente/valores/kube-prometheus-stack.yaml` y `cliente/valores/logging-operator.yaml`, el dominio del
+   laboratorio (`ingest.10.99.90.58.nip.io`) por `<dominio>` (una vez para todos).
+3. `cliente/tienda-norte/secretos.yaml`: `clusterName: tienda-norte` en **los dos** Secrets.
+4. Instalar en este orden:
+
+   ```bash
+   kubectl apply -f cliente/tienda-norte/secretos.yaml
+   helm upgrade --install ingesta-mtls cliente/ingesta-mtls -n external-secrets -f cliente/tienda-norte/values.yaml
+   helm upgrade --install prometheus prometheus-community/kube-prometheus-stack --version 92.10.1 -n monitoring \
+     -f cliente/valores/kube-prometheus-stack.yaml --set ingesta.nombre=tienda-norte
+   helm upgrade --install operator oci://ghcr.io/kube-logging/helm-charts/logging-operator --version 6.9.0 -n logging \
+     -f cliente/valores/logging-operator.yaml
+   ```
+
+Si sus namespaces no son `monitoring` y `logging`, ponlos en `ingesta.namespaces` de `cliente/ingesta-mtls`.
 
 ### C7. Varios clústeres del mismo cliente con un solo certificado
 
@@ -513,9 +661,12 @@ Central: cambia su `ipPermitidas` y `helm upgrade`. Mientras no lo hagas, recibe
 | `externalsecret` con error `permission denied` | Cliente | Su política no tiene `<motor>/data/monitoring/certs/<cliente>` o el nombre no coincide |
 | `externalsecret` con `secret not found` | Cliente | `appName` distinto del `nombre` del central, o el central aún no lo ha subido |
 | Envío corta en el TLS (`000`, `handshake`) | Cliente → central | Certificado de otro cliente, sin certificado o host distinto de `<cliente>.<dominio>` |
+| Timeout al enviar (ni `000` ni código) | Cliente → central | NSG, firewall de salida del cliente o DNS de `*.<dominio>` (A4) |
 | `403` | Cliente → central | Su IP no está en `ipPermitidas` (o algo delante de Envoy oculta la IP real, A4) |
 | `404` | Cliente → central | Ruta no permitida o señal no habilitada (`senales`, C2) |
-| Datos en otro tenant o no aparecen | Central | `clusterName` de `secretos.yaml` distinto del nombre (Fluentd) o falta en `grafanaClusters` |
+| Datos en otro tenant o no aparecen | Central | `clusterName` de `monitoring-secrets` distinto del nombre (Fluentd) o falta en `grafanaClusters` |
+| Siguen llegando datos al central antiguo | Cliente | Chart corporativo sin cambiar (B4): cortex-tenant encendido o URL de Loki antigua |
+| Dos Secrets `ingesta-mtls` peleándose | Cliente | La app de ingesta antigua del chart corporativo sigue encendida (B3) |
 
 Para ir más a fondo: `central/GUIA-CLIENTES-INGESTA.md` (alertas y protecciones).
 
