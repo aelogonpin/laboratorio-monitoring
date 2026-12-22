@@ -9,7 +9,7 @@ El lado cliente está en la rama `cliente-mtls`; Argo CD, la infraestructura del
 1. **El central genera**: cert-manager crea, por cliente, una CA (`ca-<cliente>`) y su certificado
    (`cliente-<cliente>`, 90 días, se renueva solo).
 2. **El central entrega**: un PushSecret (External Secrets) sube `tls.crt` y `tls.key` a Vault, en
-   `ingesta/clientes/<cliente>`, y la CA del servidor a `ingesta/servidor`. El AppRole del central puede escribir en
+   `ingesta/monitoring/certs/<cliente>`, y la CA del servidor a `ingesta/monitoring/servidor`. El AppRole del central puede escribir en
    todos los clientes.
 3. **El cliente recoge**: un ExternalSecret con el AppRole del cliente (que solo puede leer **lo suyo**) crea los
    Secrets `ingesta-mtls` e `ingesta-ca-servidor` en `monitoring` y `logging`. El cliente no sube nada.

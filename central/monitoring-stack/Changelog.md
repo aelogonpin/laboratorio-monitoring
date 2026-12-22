@@ -4,6 +4,9 @@ This file documents all notable changes to the monitoring-stack Helm Chart. The 
 
 ## Sin publicar (rama monitorizacion-mtls)
 
+- Rutas en Vault: certificados en `monitoring/certs/<cliente>` (antes `clientes/<cliente>`) y CA de servidor en
+  `monitoring/servidor` (antes `servidor`), dentro del motor KV del ClusterSecretStore. El cliente (rama
+  `cliente-mtls`) lee de las mismas.
 - Fuera `central/vault/almacen.yaml`: el ClusterSecretStore `vault` del central lo pone la entidad que administra
   Vault. El PushSecret sigue igual y lo usa por su nombre.
 - Fuera las NetworkPolicy de la ingesta (`templates/ingesta/politica-red.yaml` y `ingesta.politicaRed`):

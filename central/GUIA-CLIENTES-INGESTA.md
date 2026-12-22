@@ -11,13 +11,13 @@ cliente solo los trae con External Secrets (ESO). Nadie entra en el clúster del
 cambiar nada.
 
 ```
-CENTRAL (cert-manager + ESO)                         VAULT (KV ingesta/)               CLIENTE (ESO)
+CENTRAL (cert-manager + ESO)                         VAULT (motor KV ingesta/)                CLIENTE (ESO)
  ingesta.clientes: [{nombre: cliente-demo}]
   ├─ CA ca-cliente-demo (10 años, protegida)
-  ├─ certificado cliente-cliente-demo ─PushSecret─▶ clientes/cliente-demo ─ExternalSecret─▶ Secret ingesta-mtls
-  │   (90 días, se renueva a falta de 30)            {tls.crt, tls.key}                     (monitoring, logging)
-  └─ CA de servidor (solo lab) ───────PushSecret─▶ servidor {ca.crt} ──ExternalSecret─▶ Secret ingesta-ca-servidor
-                                                                                          │
+  ├─ certificado cliente-cliente-demo ─PushSecret─▶ monitoring/certs/cliente-demo ─ExternalSecret─▶ Secret ingesta-mtls
+  │   (90 días, se renueva a falta de 30)            {tls.crt, tls.key}                           (monitoring, logging)
+  └─ CA de servidor (solo lab) ───────PushSecret─▶ monitoring/servidor {ca.crt} ──ExternalSecret─▶ Secret ingesta-ca-servidor
+                                                                                                │
  Envoy, listener cliente-demo.ingest.<dominio>  ◀────────── mTLS ─────────── Prometheus / Fluentd
   ├─ ClientTrafficPolicy: solo certificados firmados por ca-cliente-demo
   ├─ HTTPRoute: solo rutas de envío, X-Scope-OrgID = cliente-demo (lo pone el servidor)
@@ -28,12 +28,12 @@ CENTRAL (cert-manager + ESO)                         VAULT (KV ingesta/)        
 |---|---|---|
 | El cliente: nombre, IPs, duración del certificado | `ingesta.clientes` de `central/monitoring-stack/values.yaml` | Tú, editando el YAML |
 | Su CA, su certificado, el PushSecret, el listener, la política, la ruta y las alertas | Namespace `monitoring` del central | El chart `monitoring-stack`, a partir del values |
-| Su entrada en Vault: política (leer solo `clientes/<cliente>` y `servidor`) y AppRole | Vault | La entidad que administra Vault (fuera de este repo) |
+| Su entrada en Vault: política (leer solo `monitoring/certs/<cliente>` y `monitoring/servidor`) y AppRole | Vault | La entidad que administra Vault (fuera de este repo) |
 | `global.appName`, la URL de Vault y el AppRole | Values del chart `cliente/ingesta-mtls` del cliente (rama `cliente-mtls`) | El repo de despliegue del cliente |
 
 **Lo que hay que tener presente:**
 - **La clave privada del cliente se genera en el central** y viaja por Vault, cifrada y auditada. Por eso la política
-  de cada cliente en Vault solo le deja leer **lo suyo**: si pudiera leer `clientes/*`, podría hacerse pasar por otro.
+  de cada cliente en Vault solo le deja leer **lo suyo**: si pudiera leer `monitoring/certs/*`, podría hacerse pasar por otro.
 - **La CA de cada cliente (`ca-<cliente>`) no se puede perder.** Si se borra, mientras falta Envoy **deja de exigir
   certificado** en ese listener, y cert-manager crea otra CA: el certificado que tiene el cliente deja de valer. La
   protege una ValidatingAdmissionPolicy (sección 6) y avisan dos alertas críticas (sección 5).
@@ -52,15 +52,15 @@ Ejemplo: `cliente-b`, con IP de salida `203.0.113.10`.
 rota el `secret_id` cuando toca. Lo que hay que pedirle es la política del cliente, **solo lectura y solo lo suyo**:
 
 ```hcl
-path "ingesta/data/clientes/cliente-b" { capabilities = ["read"] }
-path "ingesta/data/servidor"           { capabilities = ["read"] }
+path "ingesta/data/monitoring/certs/cliente-b" { capabilities = ["read"] }
+path "ingesta/data/monitoring/servidor"         { capabilities = ["read"] }
 ```
 
 Y un AppRole (`cliente-b`) con esa política. Al cliente le llegan su `role_id` (va en sus values) y su `secret_id`, que
 la entidad deja en el Secret `external-secrets/vault-approle` (clave `secret-id`) del clúster del cliente y actualiza al
 rotarlo. Es una credencial: nunca en Git.
 
-El AppRole del central ya existe y puede escribir en `clientes/*` y `servidor`: no se toca en cada alta.
+El AppRole del central ya existe y puede escribir en `monitoring/certs/*` y `monitoring/servidor`: no se toca en cada alta.
 
 ### 1.2 En el central: el cliente en el values
 
@@ -109,7 +109,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -k -X POST https://cliente-b.ingest.10.
 En Vault (en el laboratorio, desde el pod de Vault), que está y qué claves tiene, **sin enseñar la clave**:
 
 ```bash
-kubectl -n vault exec vault-0 -- vault kv get -address=http://127.0.0.1:8200 -format=json ingesta/clientes/cliente-b \
+kubectl -n vault exec vault-0 -- vault kv get -address=http://127.0.0.1:8200 -format=json ingesta/monitoring/certs/cliente-b \
   | python3 -c 'import sys,json; print(sorted(json.load(sys.stdin)["data"]["data"]))'      # ['tls.crt', 'tls.key']
 ```
 
@@ -189,7 +189,7 @@ Y en cada renovación (sección 2) hay que repetirlo **antes de que caduque el a
 
 ```
 1. cert-manager (central) renueva cliente-<cliente> a falta de renovarAntes      → Secret nuevo (clave nueva)
-2. PushSecret (central) lo sube a Vault en su siguiente vuelta (refreshInterval)  → clientes/<cliente> v+1
+2. PushSecret (central) lo sube a Vault en su siguiente vuelta (refreshInterval)  → monitoring/certs/<cliente> v+1
 3. ExternalSecret (cliente) lo baja en su siguiente vuelta (refreshInterval)     → Secret ingesta-mtls nuevo
 4. Prometheus lo relee solo; Reloader reinicia Fluentd (anotación secret.reloader.stakater.com/reload)
 ```
