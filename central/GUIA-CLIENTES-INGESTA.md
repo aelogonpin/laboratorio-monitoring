@@ -266,7 +266,7 @@ Los datos que ya envió siguen en Mimir y Loki con su tenant hasta que caduquen 
 |---|---|---|
 | `IngestaPoliticaClienteNoAplicada` (critical) | Su ClientTrafficPolicy no está `Accepted`: su listener **no exige certificado** | `kubectl -n monitoring get clienttrafficpolicy ingesta-<c> -o yaml` (status). Casi siempre: falta `ca-<c>` |
 | `IngestaCAClienteFalta` (critical) | Falta el Secret `ca-<c>` | cert-manager crea otra CA: el cliente necesita certificado nuevo (sección 3, pasos de `delete secret cliente-…` y `force-sync`) |
-| `IngestaEntregaClienteFalla` (warning) | Su PushSecret no consigue subir a Vault | `kubectl -n monitoring describe pushsecret ingesta-<c>`: ClusterSecretStore `vault`, AppRole del central |
+| `IngestaEntregaClienteFalla` (warning) | Su PushSecret no consigue subir a Vault | `kubectl -n monitoring describe pushsecret ingesta-<c>`: ClusterSecretStore `vault` (lo da la entidad de Vault), AppRole del central |
 | `IngestaCertificadoClienteSinRenovar` (warning) | Ha pasado su hora de renovar (`renewBefore`) y cert-manager no lo ha hecho | `kubectl -n monitoring describe certificate cliente-<c>` y sus CertificateRequest |
 | `IngestaCertificadoClienteCaducaPronto` (critical) | Sigue sin renovar y ya ha gastado la mitad del margen | Lo mismo, ya con prisa |
 | `IngestaClienteSinDatos` (warning) | Ninguna respuesta 2xx de sus envíos en 30 min | Su certificado (¿le llegó el nuevo?), su red, sus agentes. Agente `diagnostico-ingesta-mtls` |

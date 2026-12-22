@@ -22,7 +22,6 @@ El lado cliente está en la rama `cliente-mtls`; Argo CD, la infraestructura del
 |---|---|
 | `central/monitoring-stack/` | Chart 3.0.0: Mimir, Loki, kube-prometheus-stack, logging-operator y `templates/ingesta/` (PKI por cliente, PushSecret, Envoy, protección de las CAs, alertas) |
 | `central/monitoring-stack/values.yaml` | El único values: el del laboratorio, con la lista de clientes (`ingesta.clientes`) y `grafanaClusters` |
-| `central/vault/almacen.yaml` | ClusterSecretStore `vault` del central (usa el AppRole `central`) |
 | `central/GUIA-CLIENTES-INGESTA.md` | Alta, renovación, cambio de CA, baja y alertas de un cliente |
 | `central/monitoring-stack/doc/ingesta-mtls.md` | Diseño de la ingesta mTLS |
 
@@ -31,15 +30,15 @@ El lado cliente está en la rama `cliente-mtls`; Argo CD, la infraestructura del
 StorageClass, almacenamiento S3 (SeaweedFS), Kafka, Envoy Gateway con el
 Gateway `principal`, cert-manager, External Secrets y Vault.
 
-**Vault y sus AppRoles no se gestionan aquí.** El KV `ingesta/`, las políticas, los AppRoles (el del central y uno por
-cliente), sus `secret_id` y su rotación los lleva la entidad que administra Vault. Este repo solo los usa: el central
-espera el `secret_id` de su AppRole en el Secret `external-secrets/vault-approle-central` (clave `secret-id`).
+**Vault no se gestiona aquí.** El KV `ingesta/`, las políticas, los AppRoles (el del central y uno por cliente), sus
+`secret_id` y su rotación los lleva la entidad que administra Vault. Esa entidad deja también en el central el
+ClusterSecretStore `vault` (External Secrets) con permiso de escritura en `ingesta/`: es el que usa el PushSecret del
+chart (`ingesta.entrega.pushSecret.secretStoreRef`; si se llama de otra forma, se cambia ahí).
 
 ## Instalación con Helm
 
 ```bash
 helm dependency build central/monitoring-stack
-kubectl apply -f central/vault/almacen.yaml
 helm upgrade --install monitoring central/monitoring-stack -n monitoring --create-namespace \
   -f central/monitoring-stack/values.yaml
 helm upgrade --install logging central/monitoring-stack -n logging --create-namespace \
@@ -53,6 +52,3 @@ Todo se configura en `central/monitoring-stack/values.yaml`. Helm lo carga siemp
 `logging` y `logging-operator` también lo leen; sus ficheros solo encienden su pieza (y Loki lleva ahí su S3).
 
 El cliente se instala desde la rama `cliente-mtls` (su README).
-
-Los Secrets de este repo son del laboratorio (Vault de pruebas en memoria). En producción, las credenciales de
-Vault las da quien gestiona Vault y no van en Git.
